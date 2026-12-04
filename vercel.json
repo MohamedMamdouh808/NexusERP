@@ -4,13 +4,11 @@
     "backend": {
       "root": "backend",
       "framework": "nestjs",
-      "installCommand": "cd .. && npm ci",
       "buildCommand": "cd .. && npm run build --workspace @nexuserp/shared && npm run build --workspace @nexuserp/database && npm run build --workspace @nexuserp/api"
     },
     "frontend": {
       "root": "frontend",
       "framework": "vite",
-      "installCommand": "cd .. && npm ci",
       "buildCommand": "cd .. && npm run build --workspace @nexuserp/shared && npm run build --workspace @nexuserp/web",
       "outputDirectory": "dist"
     }
