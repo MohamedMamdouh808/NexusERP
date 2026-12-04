@@ -25,7 +25,7 @@ import { AppException } from '../../common/errors/all-exceptions.filter';
 import { ERROR_CODES } from '@nexuserp/shared';
 import { MembershipsService } from './memberships.service';
 import { AccessControlService } from './access-control.service';
-import { SessionRequest } from '../auth/guards/session.guard';
+import type { SessionRequest } from '../auth/guards/session.guard';
 import {
   requireOrganizationId,
   requireUserId,

@@ -17,7 +17,7 @@ import { ApiOperation } from '@nestjs/swagger';
 import { ERROR_CODES } from '@nexuserp/shared';
 import { AppException } from '../../common/errors/all-exceptions.filter';
 import { AuthService } from './auth.service';
-import { SessionRequest } from './guards/session.guard';
+import type { SessionRequest } from './guards/session.guard';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { MeResponseDto } from './dto/me-response.dto';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation-pipe';
@@ -27,7 +27,7 @@ import { changePasswordSchema, type ChangePasswordDto } from './dto/change-passw
 import { updateOwnNameSchema } from './dto/update-own-name.dto';
 import { switchOrganizationSchema, type SwitchOrganizationDto } from './dto/switch-organization.dto';
 import { CONFIGURATION } from '../../config/configuration.module';
-import { Configuration } from '../../config/configuration';
+import type { Configuration } from '../../config/configuration';
 
 /**
  * Authentication controller. Register, login, and health are the only public
