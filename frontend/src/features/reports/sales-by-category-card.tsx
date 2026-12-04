@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
+import { Cell, Legend, Pie, PieChart, Tooltip, ResponsiveContainer } from 'recharts';
 
 import { Card, ErrorState, Skeleton } from '../../components/ui';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
@@ -18,6 +18,9 @@ export function SalesByCategoryCard({ range }: { readonly range: DateRange }) {
   });
 
   const rows = query.data?.rows ?? [];
+  // Recharts needs numbers to draw sectors; the API sends revenue as a
+  // string. The table/focus values still format from the string form.
+  const pieRows = rows.map((row) => ({ ...row, revenue: Number(row.revenue) || 0 }));
 
   if (query.isPending) {
     return (
@@ -53,18 +56,23 @@ export function SalesByCategoryCard({ range }: { readonly range: DateRange }) {
     >
       <ResponsiveContainer width="100%" height={220}>
         <PieChart>
+          <Legend layout="vertical" align="right" verticalAlign="bottom" iconSize={12} />
           <Pie
-            data={rows}
+            data={pieRows}
             dataKey="revenue"
             nameKey="category"
             cx="50%"
             cy="50%"
             outerRadius={80}
           >
-            {rows.map((_, index) => (
+            {pieRows.map((_, index) => (
               <Cell key={index} fill={`var(--color-chart-${(index % 4) + 1})`} />
             ))}
           </Pie>
+          <Tooltip
+            contentStyle={{ background: 'var(--color-card)' }}
+            labelStyle={{ color: 'var(--color-foreground)' }}
+          />
         </PieChart>
       </ResponsiveContainer>
     </ChartFrame>

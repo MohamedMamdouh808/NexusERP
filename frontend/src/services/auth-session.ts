@@ -13,9 +13,8 @@
  *    client (FR-011).
  *  - **The service's answers are the truth.** "Am I signed in?" is answered by
  *    probing `GET /auth/me`; nothing is assumed from a cookie's presence. After
- *    a switch of organization the store refetches `me` and `organizations`
- *    rather than trusting the switch response, whose `organization.name` is a
- *    known backend defect (it echoes the organization id).
+ *    a successful organization switch the store refreshes the session so its
+ *    permissions and active organization are current.
  *  - **A 401 anywhere ends the session.** The store registers itself as the
  *    request client's unauthorized handler, so one expired session clears
  *    itself whether the 401 came from the probe or from any other call.
@@ -326,14 +325,14 @@ export async function signOut(): Promise<void> {
 }
 
 /**
- * Switches the active organization through the real endpoint, then refetches
- * the session so the top bar shows names the service itself vouches for.
+ * Switches the active organization through the real endpoint, then refreshes
+ * the session so the active membership and permissions are current.
  */
 export async function switchOrganizationForSession(
   organizationId: string,
 ): Promise<SessionActionOutcome> {
   const result = await switchOrganization(organizationId);
-  await bootstrapSession(true);
   if (!result.ok) return { ok: false, failure: result.failure };
+  await bootstrapSession(true);
   return { ok: true };
 }

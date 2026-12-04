@@ -14,8 +14,10 @@ import { GROUP_LABEL_KEYS, NAVIGATION, NAV_LABEL_KEYS } from './navigation';
  * current page and is likewise not a link: a link to where the user already is
  * is a control that does nothing (FR-018).
  *
- * An address the navigation list does not describe renders no breadcrumb at all,
- * rather than inventing a trail for it.
+ * List pages are exact matches. A detail, create or edit screen sits BELOW one
+ * of them, so the trail extends the longest matching prefix with one crumb per
+ * remaining segment instead of rendering nothing (which is what it used to do
+ * for every record page).
  */
 
 export interface BreadcrumbCrumb {
@@ -23,43 +25,82 @@ export interface BreadcrumbCrumb {
   readonly current: boolean;
 }
 
-/** The trail for an address, or an empty list when it is not a destination. */
-function trailFor(pathname: string): readonly BreadcrumbCrumb[] {
+/** Segment labels shared by detail routes. Values are locale keys. */
+const SEGMENT_LABEL_KEYS: Record<string, string> = {
+  new: 'shell.breadcrumb.new',
+  edit: 'shell.breadcrumb.edit',
+  shipments: 'shell.breadcrumb.shipments',
+  receipts: 'shell.breadcrumb.receipts',
+  payments: 'shell.breadcrumb.payments',
+  roles: 'shell.breadcrumb.roles',
+  'stock-on-hand': 'reports.stockOnHand.title',
+  'stock-movements': 'reports.stockMovements.title',
+  'outstanding-invoices': 'reports.outstandingInvoices.title',
+  'document-statuses': 'reports.documentStatuses.title',
+  'stock-reconciliation': 'reconciliation.title',
+};
+
+/** The longest navigation destination that contains this path. */
+function parentEntry(pathname: string): (typeof NAVIGATION)[number]['entries'][number] | null {
+  let best: (typeof NAVIGATION)[number]['entries'][number] | null = null;
   for (const group of NAVIGATION) {
     for (const entry of group.entries) {
-      if (entry.state === 'available' && entry.path === pathname) {
-        return [
-          { label: group.name, current: false },
-          { label: entry.label, current: true },
-        ];
+      if (entry.state !== 'available') continue;
+      const matches =
+        entry.path === pathname ||
+        (entry.path !== '/' && pathname.startsWith(`${entry.path}/`));
+      if (matches && (best === null || entry.path.length > (best.state === 'available' ? best.path.length : 0))) {
+        best = entry;
       }
     }
   }
-
-  return [];
+  return best;
 }
 
 export function Breadcrumb() {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
+
   const crumbLabel = (label: string) =>
     NAV_LABEL_KEYS[label] !== undefined
       ? t(`shell.sidebar.entries.${NAV_LABEL_KEYS[label]}`)
       : GROUP_LABEL_KEYS[label] !== undefined
         ? t(`shell.sidebar.groups.${GROUP_LABEL_KEYS[label]}`)
         : label;
-  const trail = trailFor(useLocation().pathname).map((crumb) => ({
-    ...crumb,
-    label: crumbLabel(crumb.label),
-  }));
+
+  const trail: BreadcrumbCrumb[] = [];
+
+  if (pathname === '/profile') {
+    trail.push({ label: t('shell.sidebar.groups.General'), current: false });
+    trail.push({ label: t('profile.header.title'), current: true });
+  } else {
+    const entry = parentEntry(pathname);
+    if (entry !== null && entry.state === 'available') {
+      trail.push({ label: t(`shell.sidebar.groups.${GROUP_LABEL_KEYS[entry.group]}`), current: false });
+      trail.push({ label: crumbLabel(entry.label), current: pathname === entry.path });
+
+      const remainder = pathname.slice(entry.path.length).split('/').filter(Boolean);
+      for (const segment of remainder) {
+        const key = SEGMENT_LABEL_KEYS[segment];
+        // A UUID (or any opaque id) has no readable name without fetching the
+        // record; "Details" is honest, where echoing the id would be noise.
+        trail.push({
+          label: key !== undefined ? t(key) : t('shell.breadcrumb.details'),
+          current: false,
+        });
+      }
+      if (trail.length > 0) trail[trail.length - 1] = { ...trail[trail.length - 1], current: true };
+    }
+  }
 
   if (trail.length === 0) return null;
 
   return (
     <nav className="breadcrumb" aria-label={t('shell.breadcrumb.ariaLabel')}>
       <ol className="breadcrumb__list">
-        {trail.map((crumb) => (
+        {trail.map((crumb, index) => (
           <li
-            key={crumb.label}
+            key={`${crumb.label}-${index}`}
             className={crumb.current ? 'breadcrumb__current' : undefined}
             aria-current={crumb.current ? 'page' : undefined}
           >

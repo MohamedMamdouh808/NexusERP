@@ -43,6 +43,7 @@ export interface ListAuditEntriesParams {
 
 export async function listAuditEntries(
   params: ListAuditEntriesParams = {},
+  signal?: AbortSignal,
 ): Promise<ApiResult<AuditEntryPage>> {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -52,6 +53,6 @@ export async function listAuditEntries(
   const queryString = query.toString();
   return requestJson<AuditEntryPage>(
     `${API_BASE}/audit-logs${queryString ? `?${queryString}` : ''}`,
-    { method: 'GET' },
+    { method: 'GET', signal },
   );
 }

@@ -182,7 +182,7 @@ export class AuthService {
    * Logs in a user with email and password. Returns generic errors that never
    * reveal whether the email exists (FR-010).
    */
-  async login(email: string, password: string) {
+  async login(email: string, password: string, clientAddress = '') {
     const user = await this.prisma.user.findUnique({ where: { email } });
 
     // Always perform argon2 verification to avoid timing attacks that reveal
@@ -206,8 +206,11 @@ export class AuthService {
           reasonCode: 'unknown_account',
         });
       }
-      // Record in the failed-login counter for rate limiting
-      await this.recordFailedVerification(email);
+      // Record in the failed-login counter for rate limiting. The client
+      // address is stored so a second, per-IP limiter can stop one source from
+      // locking out many accounts (account-lockout DoS).
+      await this.recordFailedVerification(email, clientAddress);
+      await this.checkIpVerificationLimit(clientAddress);
       await this.checkFailedVerificationLimit(email);
       throw new NotFoundException('Invalid email or password.');
     }
@@ -436,6 +439,7 @@ export class AuthService {
         organizationId: targetOrganizationId,
         isActive: true,
       },
+      include: { organization: { select: { id: true, name: true } } },
     });
 
     if (!targetMembership) {
@@ -468,8 +472,8 @@ export class AuthService {
         })),
       },
       organization: {
-        id: targetMembership.organizationId,
-        name: targetOrganizationId,
+        id: targetMembership.organization.id,
+        name: targetMembership.organization.name,
       },
     };
   }
@@ -652,21 +656,61 @@ export class AuthService {
 
   /** The failed-verification window in milliseconds (15 minutes). */
   private static readonly FAILURE_WINDOW_MS = 15 * 60 * 1000;
-  /** Max failures per window before 429. */
+  /** Max failures per window before 429 (per email). */
   private static readonly MAX_FAILURES = 5;
+  /**
+   * Max failures per window per client IP. Higher than the per-email limit so a
+   * shared NAT (office, café) is not punished for a few users' typos, but low
+   * enough to stop one source from spraying wrong passwords across many accounts.
+   */
+  private static readonly MAX_IP_FAILURES = 20;
 
   /**
    * Records a failed verification attempt for the given email.
    * Callers should invoke this on every wrong current-password verification.
    */
-  async recordFailedVerification(email: string): Promise<void> {
+  async recordFailedVerification(email: string, clientAddress = ''): Promise<void> {
     await this.prisma.loginAttempt.create({
       data: {
         email,
-        clientAddress: '',
+        clientAddress: clientAddress.slice(0, 64),
         succeeded: false,
       },
     });
+  }
+
+  /**
+   * Per-IP failed-verification limiter. Prevents a single source from locking
+   * out many accounts by spraying wrong passwords (account-lockout DoS). Skipped
+   * when the address is unknown (empty), so internal/test callers are unaffected.
+   */
+  async checkIpVerificationLimit(clientAddress: string): Promise<void> {
+    if (!clientAddress) return;
+    const windowStart = new Date(Date.now() - AuthService.FAILURE_WINDOW_MS);
+    const failureCount = await this.prisma.loginAttempt.count({
+      where: {
+        clientAddress,
+        succeeded: false,
+        createdAt: { gte: windowStart },
+      },
+    });
+    if (failureCount > AuthService.MAX_IP_FAILURES) {
+      const oldest = await this.prisma.loginAttempt.findFirst({
+        where: { clientAddress, succeeded: false, createdAt: { gte: windowStart } },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true },
+      });
+      const retryAfterSeconds = oldest
+        ? Math.ceil((oldest.createdAt.getTime() + AuthService.FAILURE_WINDOW_MS - Date.now()) / 1000)
+        : AuthService.FAILURE_WINDOW_MS / 1000;
+      const waitSeconds = Math.max(1, retryAfterSeconds);
+      throw new AppException(
+        ERROR_CODES.TOO_MANY_REQUESTS,
+        [],
+        `Too many failed attempts from this network. Please try again in ${waitSeconds} seconds.`,
+        waitSeconds,
+      );
+    }
   }
 
   /**

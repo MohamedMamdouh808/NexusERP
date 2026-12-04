@@ -52,3 +52,13 @@ single `session.update` refreshes `lastUsedAt`:
 3. Large single JavaScript bundle (1.3 MiB) delayed first paint.
 4. List/report endpoints issued N+1 and separate count queries on the
    generated dataset.
+
+## Repeatable endpoint sample
+
+`backend/test/integration/perf-baseline.spec.ts` samples 13 authenticated read
+endpoints sequentially five times and prints median/p95 latency, maximum query
+count, and response payload bytes as a `PERF_BASELINE` JSON line. It covers the
+core catalogue, inventory, purchasing, sales, invoicing, and report reads. The
+reported endpoint results still need to be run from an environment whose
+`DATABASE_URL` reaches the isolated test schema; the network-floor sample above
+is not a substitute for endpoint measurements.

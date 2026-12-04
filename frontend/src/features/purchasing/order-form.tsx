@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { Button, Input, LineItemsEditor, Select, Textarea, Toast } from '../../components/ui';
+import { Button, Input, LineItemsEditor, Select, Textarea, ToastStack, useToasts } from '../../components/ui';
 import type { LineField, LineEditorLine } from '../../components/ui';
-import type { ToastTone } from '../../components/ui';
 import { addQuantities, compareQuantities, multiplyQuantities } from '../../lib/quantity';
 import { useCreatePurchaseOrder, useUpdatePurchaseOrder } from './use-purchasing';
 import { useContacts } from '../contacts/use-contacts';
@@ -77,7 +76,7 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
   );
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
-  const [toasts, setToasts] = useState<{ id: string; tone: ToastTone; message: string }[]>([]);
+  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
 
   const createMutation = useCreatePurchaseOrder();
   const updateMutation = useUpdatePurchaseOrder();
@@ -95,16 +94,6 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
   const { data: productsData } = useProducts({ status: 'active', page: 1, pageSize: 100 });
   const products = productsData?.items ?? [];
 
-  function pushToast(tone: ToastTone, message: string) {
-    setToasts((prev) => [
-      ...prev,
-      { id: `toast-${Date.now()}-${Math.random().toString(36).slice(2)}`, tone, message },
-    ]);
-  }
-
-  function dismissToast(id: string) {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
-  }
 
   function changeForm(patch: Partial<FormState>) {
     setForm((prev) => ({ ...prev, ...patch }));
@@ -308,9 +297,7 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="order-form" noValidate>
-      {toasts.map((toast) => (
-        <Toast key={toast.id} id={toast.id} tone={toast.tone} message={toast.message} onDismiss={dismissToast} />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       <div className="order-form__header-fields">
         <Select

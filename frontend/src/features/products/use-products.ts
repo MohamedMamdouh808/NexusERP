@@ -26,8 +26,8 @@ function toError(failure: { code: string; message: string; requestId: string; st
 export function useProducts(params: ListProductsParams) {
   return useQuery({
     queryKey: ['products', params],
-    queryFn: async () => {
-      const result = await productsClient.listProducts(params);
+    queryFn: async ({ signal }) => {
+      const result = await productsClient.listProducts(params, signal);
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
@@ -80,6 +80,21 @@ export function useCreateProduct() {
       client.invalidateQueries({ queryKey: ['products'] });
       client.invalidateQueries({ queryKey: ['product-categories'] });
       client.invalidateQueries({ queryKey: ['units-of-measure'] });
+    },
+  });
+}
+
+export function useImportProducts() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ rows, idempotencyKey }: { rows: readonly CreateProductInput[]; idempotencyKey: string }) => {
+      const result = await productsClient.importProducts(rows, idempotencyKey);
+      if (!result.ok) throw toError(result.failure);
+      return result.data;
+    },
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['products'] });
+      void client.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 }

@@ -228,7 +228,9 @@ export interface StockHealthResponse {
   readonly lowStockProducts: readonly StockHealthProduct[];
 }
 
-function qs(params: Record<string, string | number | boolean | undefined>): string {
+type ReportQueryValue = string | number | boolean | undefined;
+
+function qs(params: Record<string, ReportQueryValue>): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== '') p.set(k, String(v));
@@ -236,44 +238,44 @@ function qs(params: Record<string, string | number | boolean | undefined>): stri
   return p.toString();
 }
 
-export async function getStockOnHand(params: Record<string, any>): Promise<StockOnHandResponse> {
+export async function getStockOnHand(params: Record<string, ReportQueryValue>): Promise<StockOnHandResponse> {
   const res = await requestJson<StockOnHandResponse>(`${API_BASE}/reports/stock-on-hand?${qs(params)}`);
   if (!res.ok) throw new Error(res.failure.message);
   return res.data;
 }
 
-export async function getStockMovements(params: Record<string, any>): Promise<StockMovementsResponse> {
+export async function getStockMovements(params: Record<string, ReportQueryValue>): Promise<StockMovementsResponse> {
   const res = await requestJson<StockMovementsResponse>(`${API_BASE}/reports/stock-movements?${qs(params)}`);
   if (!res.ok) throw new Error(res.failure.message);
   return res.data;
 }
 
-export async function getOutstandingInvoices(params: Record<string, any>): Promise<OutstandingInvoicesResponse> {
+export async function getOutstandingInvoices(params: Record<string, ReportQueryValue>): Promise<OutstandingInvoicesResponse> {
   const res = await requestJson<OutstandingInvoicesResponse>(`${API_BASE}/reports/outstanding-invoices?${qs(params)}`);
   if (!res.ok) throw new Error(res.failure.message);
   return res.data;
 }
 
-export async function getKpiSummary(start: string, end: string): Promise<KpiSummaryResponse> {
-  const res = await requestJson<KpiSummaryResponse>(`${API_BASE}/reports/kpi-summary?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`);
+export async function getKpiSummary(start: string, end: string, signal?: AbortSignal): Promise<KpiSummaryResponse> {
+  const res = await requestJson<KpiSummaryResponse>(`${API_BASE}/reports/kpi-summary?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`, { signal });
   if (!res.ok) throw new Error(res.failure.message);
   return res.data;
 }
 
-export async function getSalesOverTime(start: string, end: string): Promise<OverTimeResponse> {
-  const res = await requestJson<OverTimeResponse>(`${API_BASE}/reports/sales-over-time?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`);
+export async function getSalesOverTime(start: string, end: string, signal?: AbortSignal): Promise<OverTimeResponse> {
+  const res = await requestJson<OverTimeResponse>(`${API_BASE}/reports/sales-over-time?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`, { signal });
   if (!res.ok) throw new Error(res.failure.message);
   return res.data;
 }
 
-export async function getPurchasesOverTime(start: string, end: string): Promise<OverTimeResponse> {
-  const res = await requestJson<OverTimeResponse>(`${API_BASE}/reports/purchases-over-time?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`);
+export async function getPurchasesOverTime(start: string, end: string, signal?: AbortSignal): Promise<OverTimeResponse> {
+  const res = await requestJson<OverTimeResponse>(`${API_BASE}/reports/purchases-over-time?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`, { signal });
   if (!res.ok) throw new Error(res.failure.message);
   return res.data;
 }
 
-export async function getPaymentsReceivedOverTime(start: string, end: string): Promise<OverTimeResponse> {
-  const res = await requestJson<OverTimeResponse>(`${API_BASE}/reports/payments-received-over-time?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`);
+export async function getPaymentsReceivedOverTime(start: string, end: string, signal?: AbortSignal): Promise<OverTimeResponse> {
+  const res = await requestJson<OverTimeResponse>(`${API_BASE}/reports/payments-received-over-time?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`, { signal });
   if (!res.ok) throw new Error(res.failure.message);
   return res.data;
 }
@@ -296,14 +298,14 @@ export async function getTopCustomers(start: string, end: string): Promise<TopCu
   return res.data;
 }
 
-export async function getDocumentsByStatus(start: string, end: string): Promise<DocumentStatusesResponse> {
-  const res = await requestJson<DocumentStatusesResponse>(`${API_BASE}/reports/documents-by-status?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`);
+export async function getDocumentsByStatus(start: string, end: string, signal?: AbortSignal): Promise<DocumentStatusesResponse> {
+  const res = await requestJson<DocumentStatusesResponse>(`${API_BASE}/reports/documents-by-status?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`, { signal });
   if (!res.ok) throw new Error(res.failure?.message ?? 'Request failed');
   return res.data;
 }
 
-export async function getReceivablesAging(): Promise<ReceivablesAgingResponse> {
-  const res = await requestJson<ReceivablesAgingResponse>(`${API_BASE}/reports/receivables-aging`);
+export async function getReceivablesAging(signal?: AbortSignal): Promise<ReceivablesAgingResponse> {
+  const res = await requestJson<ReceivablesAgingResponse>(`${API_BASE}/reports/receivables-aging`, { signal });
   if (!res.ok) throw new Error(res.failure.message);
   return res.data;
 }
@@ -326,8 +328,8 @@ export async function getDocumentStatuses(start: string, end: string): Promise<D
   return res.data;
 }
 
-export async function getStockReconciliation(): Promise<ReconciliationResponse> {
-  const res = await requestJson<ReconciliationResponse>(`${API_BASE}/reports/stock-reconciliation`);
+export async function getStockReconciliation(signal?: AbortSignal): Promise<ReconciliationResponse> {
+  const res = await requestJson<ReconciliationResponse>(`${API_BASE}/reports/stock-reconciliation`, { signal });
   if (!res.ok) throw new Error(res.failure.message);
   return res.data;
 }

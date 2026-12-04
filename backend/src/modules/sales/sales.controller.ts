@@ -208,6 +208,21 @@ export class SalesController {
     return this.service.listSalesOrders(requireOrganizationId(), query);
   }
 
+  /**
+   * Declared BEFORE `sales-orders/:id`: a literal segment route is registered
+   * in order, so "invoicable" must not be captured by the UUID parameter.
+   */
+  @Get('sales-orders/invoicable')
+  @HttpCode(HttpStatus.OK)
+  @SalesModule()
+  @RequirePermission('sales.read')
+  @ApiOperation({ summary: 'List shipped orders that carry no non-void invoice' })
+  @ApiResponse({ status: 200, description: 'The orders the Create Invoice dialog may offer' })
+  @ApiResponse({ status: 403, description: 'Forbidden (requires sales.read)' })
+  async listInvoicableOrders() {
+    return this.service.listInvoicableOrders(requireOrganizationId());
+  }
+
   @Get('sales-orders/:id')
   @HttpCode(HttpStatus.OK)
   @SalesModule()

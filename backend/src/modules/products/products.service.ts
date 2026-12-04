@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { TransactionService, type TransactionClient } from '../../platform/transaction/transaction.service';
+import { IdempotencyService } from '../../platform/idempotency/idempotency.service';
 import { AuditService } from '../audit/audit.service';
 import { AppException } from '../../common/errors/all-exceptions.filter';
 import { AUDIT_ACTIONS, ERROR_CODES } from '@nexuserp/shared';
@@ -10,6 +11,7 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { ListProductsDto } from './dto/list-products.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { CreateUnitDto } from './dto/create-unit.dto';
+import { ImportProductsDto } from './dto/import-products.dto';
 import {
   PRODUCTS_USAGE_HOOK,
   type ProductsUsageHook,
@@ -30,6 +32,7 @@ export class ProductsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly transaction: TransactionService,
+    private readonly idempotency: IdempotencyService,
     private readonly audit: AuditService,
     @Inject(PRODUCTS_USAGE_HOOK)
     private readonly usageHook: ProductsUsageHook,
@@ -100,6 +103,107 @@ export class ProductsService {
 
       return this.toResponse(product);
     });
+  }
+
+  /** Imports up to 100 products atomically and replays safely on network retries. */
+  async importMany(
+    organizationId: string,
+    userId: string,
+    idempotencyKey: string,
+    rows: ImportProductsDto,
+  ) {
+    const result = await this.idempotency.runOnce(
+      { organizationId, endpoint: '/products/import', key: idempotencyKey, body: rows },
+      async (tx) => {
+        const normalized = rows.map((row) => ({ ...row, sku: row.sku.trim(), name: row.name.trim() }));
+        const skuKeys = normalized.map((row) => row.sku.toLocaleLowerCase('en-US'));
+        if (new Set(skuKeys).size !== skuKeys.length) {
+          throw new AppException(
+            ERROR_CODES.VALIDATION_ERROR,
+            [{ field: 'rows', code: 'DUPLICATE_SKU', message: 'The file contains duplicate SKUs.' }],
+            'Remove duplicate SKUs from the file and try again.',
+          );
+        }
+
+        const categoryIds = [...new Set(normalized.map((row) => row.categoryId))];
+        const unitIds = [...new Set(normalized.map((row) => row.unitId))];
+        const skus = [...new Set(normalized.map((row) => row.sku))];
+        const [categories, units, existing] = await Promise.all([
+          tx.productCategory.findMany({
+            where: { organizationId, id: { in: categoryIds } },
+            select: { id: true },
+          }),
+          tx.unitOfMeasure.findMany({
+            where: { organizationId, id: { in: unitIds } },
+            select: { id: true },
+          }),
+          tx.product.findMany({
+            where: {
+              organizationId,
+              OR: skus.map((sku) => ({ sku: { equals: sku, mode: 'insensitive' as const } })),
+            },
+            select: { sku: true },
+          }),
+        ]);
+
+        if (categories.length !== categoryIds.length || units.length !== unitIds.length) {
+          throw new AppException(
+            ERROR_CODES.VALIDATION_ERROR,
+            [{ field: 'rows', code: 'UNKNOWN_REFERENCE', message: 'A category or unit does not belong to this organization.' }],
+            'Choose categories and units from this organization.',
+          );
+        }
+        if (existing.length > 0) {
+          throw new AppException(
+            ERROR_CODES.DUPLICATE_RECORD,
+            [{ field: 'rows', code: 'DUPLICATE_SKU', message: `These SKUs already exist: ${existing.map((row) => row.sku).join(', ')}.` }],
+            'One or more SKUs already exist. Review the file and try again.',
+          );
+        }
+
+        await tx.product.createMany({
+          data: normalized.map((row) => ({
+            organizationId,
+            sku: row.sku,
+            name: row.name,
+            categoryId: row.categoryId,
+            unitId: row.unitId,
+            purchasePrice: new Prisma.Decimal(row.purchasePrice),
+            sellingPrice: new Prisma.Decimal(row.sellingPrice),
+            lowStockThreshold: row.lowStockThreshold === undefined
+              ? null
+              : new Prisma.Decimal(row.lowStockThreshold),
+            isArchived: false,
+            version: 1,
+          })),
+        });
+
+        const products = await tx.product.findMany({
+          where: {
+            organizationId,
+            sku: { in: skus },
+          },
+        });
+        const bySku = new Map(products.map((product) => [product.sku.toLocaleLowerCase('en-US'), product]));
+        const ordered = normalized.map((row) => {
+          const product = bySku.get(row.sku.toLocaleLowerCase('en-US'));
+          if (!product) throw new Error('Imported product was not returned by the database.');
+          return product;
+        });
+
+        await this.audit.recordMany(ordered.map((product) => ({
+          organizationId,
+          userId,
+          action: AUDIT_ACTIONS.productsCreated,
+          recordType: 'product',
+          recordId: product.id,
+          after: this.auditValues(product),
+        })));
+
+        return { status: 201, body: ordered.map((product) => this.toResponse(product)) };
+      },
+    );
+    return result.body;
   }
 
   /** Reads one product, scoped to the organization. */

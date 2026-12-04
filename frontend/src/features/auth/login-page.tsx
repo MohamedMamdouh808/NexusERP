@@ -24,9 +24,10 @@ import type { FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
-import { Button, Input } from '../../components/ui';
+import { Button, Input, PasswordInput } from '../../components/ui';
 import { isRateLimited } from '../../lib/api-client';
 import type { ApiFailure } from '../../lib/api-client';
+import { readLandingPage } from '../../lib/landing-page';
 import { signIn, useSession } from '../../services/auth-session';
 
 interface FormState {
@@ -50,9 +51,16 @@ function validate(form: FormState, t: (key: string) => string): FormErrors {
   return errors;
 }
 
+/**
+ * Where a successful sign-in goes.
+ *
+ * A guarded screen wins: a member sent to /login from /sales/:id must return to
+ * that record. Without one, the member's chosen default landing page is used -
+ * the preference the profile screen stores - instead of always the overview.
+ */
 function originFrom(locationState: unknown): string {
   const from = (locationState as { from?: unknown } | null)?.from;
-  return typeof from === 'string' && from.startsWith('/') ? from : '/';
+  return typeof from === 'string' && from.startsWith('/') ? from : readLandingPage();
 }
 
 export function LoginPage() {
@@ -170,10 +178,9 @@ export function LoginPage() {
                 onChange={(event) => change({ email: event.target.value })}
                 onBlur={() => blur('email')}
               />
-              <Input
+              <PasswordInput
                 id="login-password"
                 label={t('auth.login.password')}
-                type="password"
                 autoComplete="current-password"
                 required={true}
                 value={form.password}

@@ -29,6 +29,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Bell,
   Monitor,
   Moon,
   Globe,
@@ -47,6 +48,8 @@ import {
   CircleX,
   ClipboardList,
   Ellipsis,
+  Eye,
+  EyeOff,
   Info,
   LayoutDashboard,
   LoaderCircle,
@@ -97,6 +100,8 @@ export const ICONS = {
   close: X,
   ellipsis: Ellipsis,
   search: Search,
+  showPassword: Eye,
+  hidePassword: EyeOff,
   success: CircleCheck,
   warning: TriangleAlert,
   danger: CircleX,
@@ -106,6 +111,7 @@ export const ICONS = {
   sortable: ArrowUpDown,
   sortAscending: ArrowUp,
   sortDescending: ArrowDown,
+  notifications: Bell,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

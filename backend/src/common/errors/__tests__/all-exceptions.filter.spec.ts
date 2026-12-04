@@ -185,6 +185,21 @@ describe('AllExceptionsFilter', () => {
       .body as Record<string, unknown>;
     expect(String(body.message)).not.toContain('postgres://');
   });
+
+  it('keeps a deliberate resource-not-found message instead of saying "Record not found."', () => {
+    const body = capture(new HttpException('Sales order not found.', HttpStatus.NOT_FOUND))
+      .body as Record<string, unknown>;
+    expect(body.message).toBe('Sales order not found.');
+    // A 404 is not a validation failure: it must not invent a field.
+    expect(body.details).toEqual([]);
+  });
+
+  it('still refuses a 404 message that looks like a connection string', () => {
+    const body = capture(
+      new HttpException('postgres://user:pw@host/db not found.', HttpStatus.NOT_FOUND),
+    ).body as Record<string, unknown>;
+    expect(String(body.message)).not.toContain('postgres://');
+  });
 });
 
 describe('RequestIdMiddleware', () => {

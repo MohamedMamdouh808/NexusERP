@@ -31,6 +31,7 @@ const common = {
     previous: 'السابق',
     showTable: 'عرض كجدول',
     showChart: 'عرض كرسم بياني',
+    exportCsv: 'تصدير CSV',
   },
   labels: {
     label: 'البند',

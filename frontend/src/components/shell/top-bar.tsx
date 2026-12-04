@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 
 import { signOut, switchOrganizationForSession, useSession } from '../../services/auth-session';
 import { roleLabel } from './role-label';
+import { NotificationsBell } from './notifications-center';
 import { Button, DropdownMenu, Icon } from '../ui';
 
 /** Two-letter initials off the email address - the user's own, never invented. */
@@ -196,6 +197,7 @@ export function TopBar({
       {command}
       <div className="top-bar__right">
         <div className="top-bar__account">
+          <NotificationsBell />
           {switchFailure !== null && (
             <span className="top-bar__switch-failure" role="alert">
               {switchFailure.message}

@@ -65,6 +65,9 @@ function stubPaymentsApi() {
     if (url.startsWith('/api/v1/payments')) {
       return jsonResponse({ items: PAYMENTS, total: PAYMENTS.length, page: 1, pageSize: 10 });
     }
+    if (url.startsWith('/api/v1/sales-orders/invoicable')) {
+      return jsonResponse([]);
+    }
     if (url.startsWith('/api/v1/sales-orders')) {
       return jsonResponse({ items: [], total: 0 });
     }

@@ -1,16 +1,18 @@
 import { useTranslation } from 'react-i18next';
 
+import { useQueries } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { Button, Input, LineItemsEditor, Select, Textarea, Toast } from '../../components/ui';
-import type { LineField, LineEditorLine, ToastTone } from '../../components/ui';
+import { Button, Input, LineItemsEditor, Select, Textarea, ToastStack, useToasts } from '../../components/ui';
+import type { LineField, LineEditorLine } from '../../components/ui';
 import { addQuantities, compareQuantities, multiplyQuantities } from '../../lib/quantity';
 import { compactQuantity } from '../../lib/quantity';
 import { useCreateSalesOrder, useUpdateSalesOrder } from './use-sales';
 import { useContacts } from '../contacts/use-contacts';
 import { useProducts } from '../products/use-products';
 import { useStockBalances, useWarehouses } from '../inventory/use-inventory';
+import * as inventoryClient from '../../services/inventory-client';
 import type { CreateSalesOrderInput, SalesOrder } from '../../services/catalog-service';
 
 /**
@@ -78,7 +80,7 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
   );
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
-  const [toasts, setToasts] = useState<{ id: string; tone: ToastTone; message: string }[]>([]);
+  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
 
   const createMutation = useCreateSalesOrder();
   const updateMutation = useUpdateSalesOrder();
@@ -91,19 +93,26 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
   const { data: warehousesData } = useWarehouses();
   const warehouses = (warehousesData?.items ?? []).filter((warehouse) => warehouse.isActive);
 
-  // Line products: the organization's active, unarchived products.
-  const { data: productsData } = useProducts({ status: 'active', page: 1, pageSize: 100 });
+  // Line products: type to search the whole catalogue, not just the first page.
+  const [productSearch, setProductSearch] = useState('');
+  const { data: productsData } = useProducts({
+    status: 'active',
+    page: 1,
+    pageSize: 100,
+    search: productSearch.trim() || undefined,
+  });
   const products = useMemo(() => productsData?.items ?? [], [productsData]);
 
   // Live availability in the chosen warehouse, from the real balance rows the
-  // organization holds. Unfiltered while no warehouse is chosen; the lookup
-  // below only becomes meaningful once one is picked.
+  // organization holds. Page 1 keeps the common case cheap; for products beyond
+  // that page the per-line queries below fill the gaps (the API caps pages at
+  // 100, so a single bulk fetch could silently omit products).
   const { data: balancesData } = useStockBalances({
     warehouseId: form.warehouseId === '' ? undefined : form.warehouseId,
     page: 1,
-    pageSize: 200,
+    pageSize: 100,
   });
-  const availableByProduct = useMemo(
+  const bulkAvailability = useMemo(
     () =>
       new Map(
         (balancesData?.items ?? [])
@@ -113,16 +122,42 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
     [balancesData, form.warehouseId],
   );
 
-  function pushToast(tone: ToastTone, message: string) {
-    setToasts((prev) => [
-      ...prev,
-      { id: `toast-${Date.now()}-${Math.random().toString(36).slice(2)}`, tone, message },
-    ]);
-  }
+  // One tiny query per selected product that the first page did not cover.
+  // These are advisory only — confirmOrder re-checks stock authoritatively.
+  const selectedProductIds = useMemo(
+    () => Array.from(new Set(form.lines.map((line) => line.productId).filter(Boolean))),
+    [form.lines],
+  );
+  const missingProductIds = useMemo(
+    () => selectedProductIds.filter((id) => !bulkAvailability.has(id)),
+    [selectedProductIds, bulkAvailability],
+  );
+  const extraBalances = useQueries({
+    queries: missingProductIds.map((productId) => ({
+      queryKey: ['inventory', 'stockBalances', 'product', productId, form.warehouseId],
+      queryFn: async () => {
+        const result = await inventoryClient.listStockBalances({
+          productId,
+          warehouseId: form.warehouseId === '' ? undefined : form.warehouseId,
+          page: 1,
+          pageSize: 1,
+        });
+        if (!result.ok) throw new Error(result.failure.message);
+        return result.data;
+      },
+      enabled: form.warehouseId !== '',
+      staleTime: 30_000,
+    })),
+  });
+  const availableByProduct = useMemo(() => {
+    const map = new Map(bulkAvailability);
+    missingProductIds.forEach((id, index) => {
+      const row = extraBalances[index]?.data?.items?.[0];
+      if (row !== undefined) map.set(id, row.available);
+    });
+    return map;
+  }, [bulkAvailability, missingProductIds, extraBalances]);
 
-  function dismissToast(id: string) {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
-  }
 
   function changeForm(patch: Partial<FormState>) {
     setForm((prev) => ({ ...prev, ...patch }));
@@ -349,9 +384,7 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="order-form" noValidate>
-      {toasts.map((toast) => (
-        <Toast key={toast.id} id={toast.id} tone={toast.tone} message={toast.message} onDismiss={dismissToast} />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       <div className="order-form__header-fields">
         <Select
@@ -397,6 +430,14 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
           placeholder={t('sales.form.optional')}
         />
       </div>
+
+      <Input
+        id="so-product-search"
+        label={t('sales.form.productSearchLabel')}
+        placeholder={t('sales.form.productSearchPlaceholder')}
+        value={productSearch}
+        onChange={(event) => setProductSearch(event.target.value)}
+      />
 
       <LineItemsEditor
         lines={form.lines.map(asLineEditorLine)}

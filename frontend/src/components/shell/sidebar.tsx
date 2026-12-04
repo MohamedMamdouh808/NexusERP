@@ -6,7 +6,7 @@ import type { NavGroupName } from './navigation';
 import { GROUP_LABEL_KEYS, NAVIGATION, NAV_LABEL_KEYS } from './navigation';
 import { useSession } from '../../services/auth-session';
 import { moduleForPath, isModuleEnabled } from './module-availability';
-import { useCachedAttentionCount } from '../../features/overview/use-dashboard';
+import { useCachedAttentionCounts } from '../../features/overview/use-dashboard';
 
 /**
  * The persistent left sidebar (T025, FR-006 to FR-009).
@@ -31,7 +31,16 @@ function groupLabelId(name: NavGroupName): string {
 export function Sidebar({ className }: { readonly className?: string } = {}) {
   const { t } = useTranslation();
   const session = useSession();
-  const attentionCount = useCachedAttentionCount();
+  const attention = useCachedAttentionCounts();
+  // Which nav entries carry an attention badge, keyed by path prefix.
+  const badgeFor = (path: string | undefined): number => {
+    if (path === '/') return attention.overview;
+    if (path?.startsWith('/invoicing')) return attention.invoicing;
+    if (path?.startsWith('/sales')) return attention.sales;
+    if (path?.startsWith('/purchasing')) return attention.purchasing;
+    if (path?.startsWith('/inventory')) return attention.inventory;
+    return 0;
+  };
 
   const groupLabel = (name: NavGroupName) =>
     t(`shell.sidebar.groups.${GROUP_LABEL_KEYS[name]}`);
@@ -58,8 +67,8 @@ export function Sidebar({ className }: { readonly className?: string } = {}) {
                       <Icon name={entry.icon} />
                       <span className="sidebar-nav__label">{translatedLabel}</span>
                     </NavLink>
-                    {entry.label === 'Overview' && attentionCount > 0 && (
-                      <span className="sidebar-nav__badge" role="img" aria-label={`${translatedLabel}: ${attentionCount}`}>{attentionCount}</span>
+                    {badgeFor(entry.path) > 0 && (
+                      <span className="sidebar-nav__badge" role="img" aria-label={`${translatedLabel}: ${badgeFor(entry.path)}`}>{badgeFor(entry.path)}</span>
                     )}
                   </li>
                 ) : (

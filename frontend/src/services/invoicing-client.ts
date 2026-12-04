@@ -65,7 +65,7 @@ export async function createInvoiceFromOrder(input: CreateInvoiceFromOrderInput)
   });
 }
 
-export async function listInvoices(query: InvoiceQuery): Promise<ApiResult<InvoicePage>> {
+export async function listInvoices(query: InvoiceQuery, signal?: AbortSignal): Promise<ApiResult<InvoicePage>> {
   return requestJson<InvoicePage>(
     `${API_BASE}/invoices${buildQuery({
       search: query.search,
@@ -77,7 +77,7 @@ export async function listInvoices(query: InvoiceQuery): Promise<ApiResult<Invoi
       sortBy: query.sortBy,
       sortOrder: query.sortOrder,
     })}`,
-    { method: 'GET' },
+    { method: 'GET', signal },
   );
 }
 
@@ -148,7 +148,7 @@ export async function voidInvoice(input: VoidInvoiceInput): Promise<ApiResult<In
 
 // --- Payments -----------------------------------------------------------------
 
-export async function listPayments(query: PaymentQuery): Promise<ApiResult<PaymentPage>> {
+export async function listPayments(query: PaymentQuery, signal?: AbortSignal): Promise<ApiResult<PaymentPage>> {
   return requestJson<PaymentPage>(
     `${API_BASE}/payments${buildQuery({
       search: query.search,
@@ -161,7 +161,7 @@ export async function listPayments(query: PaymentQuery): Promise<ApiResult<Payme
       sortBy: query.sortBy,
       sortOrder: query.sortOrder,
     })}`,
-    { method: 'GET' },
+    { method: 'GET', signal },
   );
 }
 

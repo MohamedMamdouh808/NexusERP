@@ -29,6 +29,11 @@ export default {
     emailInvalid: 'Enter a valid email address.',
     passwordMinLength: 'Password must be at least 12 characters.',
     passwordRuleError: 'Password must include an uppercase letter, a lowercase letter and a digit.',
+    passwordStrength: {
+      1: 'Too short — use at least 12 characters.',
+      2: 'Add an uppercase letter, a lowercase letter and a digit.',
+      3: 'Good — this password meets all rules.',
+    },
     submit: 'Create account',
     submitPending: 'Creating account…',
     rateLimited: 'Too many attempts. Try again later.',

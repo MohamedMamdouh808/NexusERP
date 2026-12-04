@@ -35,6 +35,9 @@ interface WarehouseRow {
   totalOnHand: string;
 }
 
+const EMPTY_WAREHOUSES: readonly InventoryWarehouse[] = [];
+const EMPTY_BALANCES: readonly NonNullable<ReturnType<typeof useStockBalances>['data']>['items'][number][] = [];
+
 export function WarehousesTab() {
   const { t } = useTranslation();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -52,8 +55,8 @@ export function WarehousesTab() {
   const deactivateMutation = useDeactivateWarehouse();
   const reactivateMutation = useReactivateWarehouse();
 
-  const warehouses = warehousesData?.items ?? [];
-  const balances = balancesData?.items ?? [];
+  const warehouses = warehousesData?.items ?? EMPTY_WAREHOUSES;
+  const balances = balancesData?.items ?? EMPTY_BALANCES;
 
   // Total on hand per warehouse, summed from the recorded balances.
   const totalByWarehouse = useMemo(() => {
@@ -179,7 +182,6 @@ export function WarehousesTab() {
         },
       },
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [t, warehouses],
   );
 

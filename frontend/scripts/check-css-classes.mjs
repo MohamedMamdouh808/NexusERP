@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global URL, console, process */
 /**
  * Fails when a class name used in the frontend sources is missing from the
  * built CSS (scripts/check-css-classes.mjs, wired into the build after

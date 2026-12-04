@@ -16,8 +16,8 @@ function toError(failure: { code: string; message: string; requestId: string; st
 export function useContacts(params: ListContactsParams) {
   return useQuery({
     queryKey: ['contacts', params],
-    queryFn: async () => {
-      const res = await contactsClient.listContacts(params);
+    queryFn: async ({ signal }) => {
+      const res = await contactsClient.listContacts(params, signal);
       if (!res.ok) throw toError(res.failure);
       return res.data;
     },
@@ -46,6 +46,21 @@ export function useCreateContact() {
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['contacts'] });
+    },
+  });
+}
+
+export function useImportContacts() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ rows, idempotencyKey }: { rows: readonly CreateContactInput[]; idempotencyKey: string }) => {
+      const result = await contactsClient.importContacts(rows, idempotencyKey);
+      if (!result.ok) throw toError(result.failure);
+      return result.data;
+    },
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['contacts'] });
+      void client.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 }

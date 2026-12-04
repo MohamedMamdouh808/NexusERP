@@ -1,9 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../platform/prisma/prisma.service';
+import { TransactionService } from '../../platform/transaction/transaction.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { LOW_STOCK_VIEW } from '../inventory/low-stock.rule';
 import { ListStockMovementsDto } from '../inventory/dto/list-stock-movements.dto';
+
+interface StockReconciliationDbRow {
+  warehouseId: string;
+  warehouseName: string;
+  productId: string;
+  productName: string;
+  unitOfMeasureId: string;
+  unitOfMeasure: string;
+  onHand: string;
+  movementSum: string;
+  reserved: string;
+  reservationSum: string;
+  onHandMismatch: boolean;
+  reservedMismatch: boolean;
+  reservedExceedsOnHand: boolean;
+}
 
 /**
  * The change between a figure and the same figure for the preceding period.
@@ -41,12 +57,12 @@ function scaled(value: string, scale: number): bigint {
 @Injectable()
 export class ReportsService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly transaction: TransactionService,
     private readonly inventory: InventoryService,
   ) {}
 
   private async readTx<T>(fn: (client: any) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(async (tx) => {
+    return this.transaction.runInTransaction(async (tx) => {
       await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = '10s'`);
       return fn(tx);
     });
@@ -321,7 +337,7 @@ export class ReportsService {
   }
 
   private async txRead<T>(fn: (tx: any) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(async (tx) => {
+    return this.transaction.runInTransaction(async (tx) => {
       await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = '10s'`);
       return fn(tx);
     });
@@ -536,28 +552,102 @@ export class ReportsService {
   }
 
   async receivablesAging(organizationId: string) {
-    const r = await this.outstandingInvoices(organizationId, { page: 1, pageSize: 100, search: null, overdueOnly: false, dueFrom: null, dueTo: null });
-    return { filters: { start: null, end: null }, asOf: new Date().toISOString(), aging: r.aging };
+    return this.txRead(async (tx) => {
+      const aging = await tx.$queryRaw(Prisma.sql`
+        SELECT
+          COUNT(*) FILTER (WHERE i."due_date" >= CURRENT_DATE)::int AS "currentCount",
+          COALESCE(SUM(ib."balance") FILTER (WHERE i."due_date" >= CURRENT_DATE),0)::text AS "currentBalance",
+          COUNT(*) FILTER (WHERE i."due_date" < CURRENT_DATE AND i."due_date" >= CURRENT_DATE - 30)::int AS "d1_30Count",
+          COALESCE(SUM(ib."balance") FILTER (WHERE i."due_date" < CURRENT_DATE AND i."due_date" >= CURRENT_DATE - 30),0)::text AS "d1_30Balance",
+          COUNT(*) FILTER (WHERE i."due_date" < CURRENT_DATE - 30 AND i."due_date" >= CURRENT_DATE - 60)::int AS "d31_60Count",
+          COALESCE(SUM(ib."balance") FILTER (WHERE i."due_date" < CURRENT_DATE - 30 AND i."due_date" >= CURRENT_DATE - 60),0)::text AS "d31_60Balance",
+          COUNT(*) FILTER (WHERE i."due_date" < CURRENT_DATE - 60 AND i."due_date" >= CURRENT_DATE - 90)::int AS "d61_90Count",
+          COALESCE(SUM(ib."balance") FILTER (WHERE i."due_date" < CURRENT_DATE - 60 AND i."due_date" >= CURRENT_DATE - 90),0)::text AS "d61_90Balance",
+          COUNT(*) FILTER (WHERE i."due_date" < CURRENT_DATE - 90)::int AS "over90Count",
+          COALESCE(SUM(ib."balance") FILTER (WHERE i."due_date" < CURRENT_DATE - 90),0)::text AS "over90Balance"
+        FROM "invoices" i
+        JOIN "invoice_balances" ib ON ib."organization_id" = i."organization_id" AND ib."invoice_id" = i."id"
+        WHERE i."organization_id" = ${organizationId}::uuid
+          AND i."status" IN ('ISSUED','PARTIALLY_PAID')
+          AND ib."balance" > 0
+      `);
+      const a = aging[0] ?? {};
+      return {
+        filters: { start: null, end: null },
+        asOf: new Date().toISOString(),
+        aging: {
+          current: { count: a.currentCount ?? 0, balance: a.currentBalance ?? '0' },
+          d1_30: { count: a.d1_30Count ?? 0, balance: a.d1_30Balance ?? '0' },
+          d31_60: { count: a.d31_60Count ?? 0, balance: a.d31_60Balance ?? '0' },
+          d61_90: { count: a.d61_90Count ?? 0, balance: a.d61_90Balance ?? '0' },
+          over90: { count: a.over90Count ?? 0, balance: a.over90Balance ?? '0' },
+        },
+      };
+    });
   }
 
   async stockHealth(organizationId: string) {
     return this.txRead(async (tx) => {
-      const col = await tx.$queryRawUnsafe(`SELECT column_name FROM information_schema.columns WHERE table_name='products' AND column_name='reorder_level'`);
-      const hasReorder = col.length > 0;
-      const counts = { inStock: 0, lowStock: 0, outOfStock: 0 };
-      const rowsWithLevel = await tx.$queryRawUnsafe(`SELECT p.id, p.name, p.sku, (sb.on_hand - sb.reserved)::text AS available${hasReorder ? ', p.reorder_level::text AS threshold' : ''} FROM products p JOIN stock_balances sb ON sb.organization_id = p.organization_id AND sb.product_id = p.id WHERE p.organization_id = $1::uuid AND p.is_archived = false`, organizationId);
-      for (const r of rowsWithLevel) {
-        const avail = Number(r.available);
-        const threshold = hasReorder ? Number(r.threshold) : 0;
-        if (avail <= 0) counts.outOfStock++;
-        else if (hasReorder && avail <= threshold) counts.lowStock++;
-        else counts.inStock++;
-      }
-      const lowStockProducts = (rowsWithLevel as any[])
-        .filter((r: any) => { const a = Number(r.available); const t = hasReorder ? Number(r.threshold) : 0; return a > 0 && hasReorder && a <= t; })
-        .sort((a: any, b: any) => Number(a.available) - Number(b.available))
-        .slice(0, 10);
-      return { asOf: new Date().toISOString(), ...counts, lowStockProducts };
+      // One pass: the counts come out of a FILTER-aggregate over the CTE, and the
+      // low-stock list is the same CTE filtered and sorted in SQL, so no row is
+      // read into memory just to decide whether it is low.
+      const rows = await tx.$queryRaw<
+        Array<{
+          outOfStock: number;
+          lowStock: number;
+          inStock: number;
+          lowStockProducts: Array<{ id: string; name: string; sku: string; available: string; threshold: string | null }>;
+        }>
+      >`
+        WITH sb AS (
+          SELECT p.id, p.name, p.sku,
+                 (sb0.on_hand - sb0.reserved)::text AS available,
+                 p.reorder_level::text AS threshold
+          FROM products p
+          JOIN stock_balances sb0 ON sb0.organization_id = p.organization_id AND sb0.product_id = p.id
+          WHERE p.organization_id = ${organizationId}::uuid AND p.is_archived = false
+        ),
+        agg AS (
+          SELECT
+            COUNT(*) FILTER (WHERE (sb.available)::numeric <= 0)::int AS outOfStock,
+            COUNT(*) FILTER (
+              WHERE (sb.available)::numeric > 0
+                AND sb.threshold IS NOT NULL
+                AND (sb.available)::numeric <= (sb.threshold)::numeric
+            )::int AS lowStock,
+            COUNT(*) FILTER (
+              WHERE (sb.available)::numeric > 0
+                AND (sb.threshold IS NULL OR (sb.available)::numeric > (sb.threshold)::numeric)
+            )::int AS inStock
+          FROM sb
+        ),
+        low AS (
+          SELECT id, name, sku, available, threshold
+          FROM sb
+          WHERE (available)::numeric > 0
+            AND threshold IS NOT NULL
+            AND (available)::numeric <= (threshold)::numeric
+          ORDER BY (available)::numeric ASC
+          LIMIT 10
+        )
+        SELECT a.outOfStock, a.lowStock, a.inStock,
+               (SELECT json_agg(l) FROM low l) AS lowStockProducts
+        FROM agg a
+      `;
+      const r = rows[0] ?? { outOfStock: 0, lowStock: 0, inStock: 0 };
+      return {
+        asOf: new Date().toISOString(),
+        inStock: Number(r.inStock ?? 0),
+        lowStock: Number(r.lowStock ?? 0),
+        outOfStock: Number(r.outOfStock ?? 0),
+        lowStockProducts: (r.lowStockProducts ?? []) as Array<{
+          id: string;
+          name: string;
+          sku: string;
+          available: string;
+          threshold: string | null;
+        }>,
+      };
     });
   }
 
@@ -580,7 +670,7 @@ export class ReportsService {
   // ---------- Stock reconciliation ----------
   async stockReconciliation(organizationId: string) {
     return this.readTx(async (tx) => {
-      const rows = await tx.$queryRaw(Prisma.sql`
+      const rows = (await tx.$queryRaw(Prisma.sql`
         WITH mov AS (
           SELECT "organization_id", "warehouse_id", "product_id",
                  COALESCE(SUM("quantity_delta"),0) AS "movementSum"
@@ -605,7 +695,10 @@ export class ReportsService {
           sb."on_hand"::text AS "onHand",
           COALESCE(mov."movementSum",0)::text AS "movementSum",
           sb."reserved"::text AS "reserved",
-          COALESCE(res."reservationSum",0)::text AS "reservationSum"
+          COALESCE(res."reservationSum",0)::text AS "reservationSum",
+          sb."on_hand" <> COALESCE(mov."movementSum", 0) AS "onHandMismatch",
+          sb."reserved" <> COALESCE(res."reservationSum", 0) AS "reservedMismatch",
+          sb."reserved" > sb."on_hand" AS "reservedExceedsOnHand"
         FROM "stock_balances" sb
         JOIN "products" p ON p."organization_id" = sb."organization_id" AND p."id" = sb."product_id"
         JOIN "warehouses" w ON w."organization_id" = sb."organization_id" AND w."id" = sb."warehouse_id"
@@ -618,13 +711,15 @@ export class ReportsService {
             OR sb."reserved" <> COALESCE(res."reservationSum", 0)
             OR sb."reserved" > sb."on_hand"
           )
-      `);
-      const items = rows.map((r: any) => {
+      `)) as StockReconciliationDbRow[];
+      const items = rows.map(({ onHandMismatch, reservedMismatch, reservedExceedsOnHand, ...row }) => {
         const kinds: string[] = [];
-        if (Number(r.onHand) !== Number(r.movementSum)) kinds.push('onHandMismatch');
-        if (Number(r.reserved) !== Number(r.reservationSum)) kinds.push('reservedMismatch');
-        if (Number(r.reserved) > Number(r.onHand)) kinds.push('reservedExceedsOnHand');
-        return { ...r, kinds };
+        // Let PostgreSQL compare exact NUMERIC values; converting quantities to
+        // JavaScript numbers or comparing their formatted strings can be lossy.
+        if (onHandMismatch) kinds.push('onHandMismatch');
+        if (reservedMismatch) kinds.push('reservedMismatch');
+        if (reservedExceedsOnHand) kinds.push('reservedExceedsOnHand');
+        return { ...row, kinds };
       });
       return { items, total: items.length, checkedAt: new Date().toISOString() };
     });

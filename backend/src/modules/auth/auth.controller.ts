@@ -6,6 +6,7 @@ import {
   Body,
   Req,
   Res,
+  Ip,
   HttpCode,
   HttpStatus,
   Inject,
@@ -63,8 +64,9 @@ export class AuthController {
   async login(
     @Body(new ZodValidationPipe(loginSchema)) body: LoginDto,
     @Res({ passthrough: true }) response: Response,
+    @Ip() clientAddress: string,
   ) {
-    const result = await this.authService.login(body.email, body.password);
+    const result = await this.authService.login(body.email, body.password, clientAddress);
 
     // Issue opaque session cookie
     response.cookie('session_id', result.sessionToken, {

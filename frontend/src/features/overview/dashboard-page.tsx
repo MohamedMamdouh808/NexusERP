@@ -1,25 +1,9 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-
 import { PageHeader } from '../../components/shell/page-header';
-import { Button, Card, DropdownMenu, Icon } from '../../components/ui';
+import { Button, Card, DropdownMenu, Icon, Skeleton } from '../../components/ui';
 import type { IconName } from '../../components/ui';
 import type { ReactNode } from 'react';
 import { formatMoneyLocalized } from '../../lib/i18n-format';
@@ -29,6 +13,7 @@ import type { AuditEntryPage } from '../../services/audit-client';
 import type { ReconciliationResponse } from '../../services/reports-client';
 import { ACTIVITY_ICONS, ACTIVITY_LABELS, ACTIVITY_RECORD_LINKS } from './activity-labels';
 import { ChartFrame } from '../reports/chart-frame';
+import { DeferredChart } from '../reports/deferred-chart';
 import { AttentionSection, type AttentionSectionItem } from './attention-item';
 import { DashboardKpiCard, type DashboardKpi } from './dashboard-kpi-card';
 import { DashboardWidget, failureOf } from './dashboard-widgets';
@@ -42,20 +27,9 @@ import { monthKey, recentMonthKeys, useDashboardWidgets } from './use-dashboard'
  * widget the member may not see is never requested at all.
  */
 
-const SALES_ORDER_STATUS_COLOURS: Record<string, string> = {
-  DRAFT: 'var(--color-chart-status-draft)',
-  CONFIRMED: 'var(--color-chart-status-confirmed)',
-  SHIPPED: 'var(--color-chart-status-shipped)',
-  CANCELLED: 'var(--color-chart-status-cancelled)',
-};
-
-const AGING_COLOURS = [
-  'var(--color-chart-1)',
-  'var(--color-chart-2)',
-  'var(--color-chart-3)',
-  'var(--color-chart-4)',
-  'var(--color-chart-5)',
-];
+const SalesTrendChart = lazy(() => import('./dashboard-chart-visuals').then((m) => ({ default: m.SalesTrendChart })));
+const DocumentStatusChart = lazy(() => import('./dashboard-chart-visuals').then((m) => ({ default: m.DocumentStatusChart })));
+const ReceivablesAgingChart = lazy(() => import('./dashboard-chart-visuals').then((m) => ({ default: m.ReceivablesAgingChart })));
 
 /** The icon each KPI card starts with. */
 const KPI_ICONS: Record<string, IconName> = {
@@ -103,13 +77,6 @@ function formatBucketLabel(label: string, language: string): string {
   const date = new Date(label);
   if (Number.isNaN(date.getTime())) return label;
   return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short' }).format(date);
-}
-
-/** A value compacted for an axis: thousands collapse to a readable scale. */
-function formatCompactValue(value: string, language: string): string {
-  const number = Number(value);
-  if (Number.isNaN(number)) return value;
-  return new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(number);
 }
 
 /** The series the chart draws: evenly spread when there are too many buckets. */
@@ -174,10 +141,11 @@ export function OverviewPage(): ReactNode {
     setSearchParams(next);
   }
 
-  function refresh(): void {
+  const refresh = useCallback((): void => {
     setRefreshedAt(new Date().toISOString());
     void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-  }
+    void queryClient.invalidateQueries({ queryKey: ['reports'] });
+  }, [queryClient]);
 
   // Keep the page current while it is open, but never work in a background tab.
   useEffect(() => {
@@ -185,7 +153,7 @@ export function OverviewPage(): ReactNode {
       if (document.visibilityState === 'visible') refresh();
     }, 60_000);
     return () => window.clearInterval(interval);
-  }, [queryClient]);
+  }, [refresh]);
 
   const {
     kpis,
@@ -393,28 +361,34 @@ export function OverviewPage(): ReactNode {
             {t('dashboard.section.withCount', { title: t('dashboard.analyticsTitle'), count: kpiList.length })}
           </h2>
           <div className="overview-page__kpis">
-            {[
-              kpiCard('salesTotal'),
-              kpiCard('purchasesTotal'),
-              kpiCard('paymentsReceived'),
-              kpiCard('outstanding'),
-              kpiCard('invoiceCount'),
-              kpiCard('salesOrderCount'),
-              kpiCard('purchaseOrderCount'),
-              kpiCard('lowStockProductCount'),
-            ].map((kpi) => (
-              <DashboardKpiCard
-                key={kpi.key}
-                kpi={kpi}
-                currency={currency}
-                icon={KPI_ICONS[kpi.key] ?? 'reports'}
-                lowerIsBetter={kpi.key === 'outstanding' || kpi.key === 'overdue' || kpi.key === 'lowStockProductCount'}
-                to={kpi.key === 'outstanding' ? `/reports/outstanding-invoices?${reportsRange}` : `/reports?${reportsRange}`}
-                periodLabel={periodLabel}
-                definition={t(KPI_DEFINITIONS[kpi.key] ?? KPI_DEFINITIONS.salesTotal)}
-                secondary={kpi.key === 'outstanding' ? { label: t('dashboard.kpi.overdueLabel'), value: overdue?.value ?? '0.00' } : undefined}
-              />
-            ))}
+            {kpis.isPending
+              ? Array.from({ length: 8 }, (_, index) => (
+                  <Card key={index} className="dashboard-kpi-frame">
+                    <Skeleton label={t('dashboard.loading.overviewLoading')} />
+                  </Card>
+                ))
+              : [
+                  kpiCard('salesTotal'),
+                  kpiCard('purchasesTotal'),
+                  kpiCard('paymentsReceived'),
+                  kpiCard('outstanding'),
+                  kpiCard('invoiceCount'),
+                  kpiCard('salesOrderCount'),
+                  kpiCard('purchaseOrderCount'),
+                  kpiCard('lowStockProductCount'),
+                ].map((kpi) => (
+                  <DashboardKpiCard
+                    key={kpi.key}
+                    kpi={kpi}
+                    currency={currency}
+                    icon={KPI_ICONS[kpi.key] ?? 'reports'}
+                    lowerIsBetter={kpi.key === 'outstanding' || kpi.key === 'overdue' || kpi.key === 'lowStockProductCount'}
+                    to={kpi.key === 'outstanding' ? `/reports/outstanding-invoices?${reportsRange}` : `/reports?${reportsRange}`}
+                    periodLabel={periodLabel}
+                    definition={t(KPI_DEFINITIONS[kpi.key] ?? KPI_DEFINITIONS.salesTotal)}
+                    secondary={kpi.key === 'outstanding' ? { label: t('dashboard.kpi.overdueLabel'), value: overdue?.value ?? '0.00' } : undefined}
+                  />
+                ))}
           </div>
         </section>
       )}
@@ -432,17 +406,16 @@ export function OverviewPage(): ReactNode {
           focusValues={salesChartRows.map((row) => ({ label: row.label, value: formatMoneyLocalized(String(row.value), currency, 2) }))}
           focusValuesLabel={t('dashboard.charts.focusValuesLabel')}
         >
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={salesChartRows}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="label" />
-              <YAxis width={56} tickFormatter={(value) => formatCompactValue(String(value), language)} />
-              <Tooltip />
-              <Legend verticalAlign="bottom" />
-              <Line type="monotone" dataKey="trend" name={t('dashboard.charts.salesOverTimeTrend')} stroke="var(--color-chart-5)" strokeDasharray="4 4" dot={false} />
-              <Line type="monotone" dataKey="value" name={t('dashboard.charts.salesOverTime')} stroke="var(--color-chart-1)" />
-            </LineChart>
-          </ResponsiveContainer>
+          <DeferredChart>
+            <Suspense fallback={<div className="chart-frame__deferred-placeholder" aria-hidden="true" />}>
+              <SalesTrendChart
+                rows={salesChartRows}
+                language={language}
+                trendLabel={t('dashboard.charts.salesOverTimeTrend')}
+                valueLabel={t('dashboard.charts.salesOverTime')}
+              />
+            </Suspense>
+          </DeferredChart>
         </ChartFrame>
 
         <ChartFrame
@@ -457,19 +430,11 @@ export function OverviewPage(): ReactNode {
           focusValues={soRows}
           focusValuesLabel={t('dashboard.charts.focusValuesLabel')}
         >
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={soEntries}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="status" />
-              <YAxis width={40} allowDecimals={false} />
-              <Tooltip />
-              <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                {soEntries.map((entry) => (
-                  <Cell key={entry.status} fill={SALES_ORDER_STATUS_COLOURS[entry.status] ?? 'var(--color-chart-5)'} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+          <DeferredChart>
+            <Suspense fallback={<div className="chart-frame__deferred-placeholder" aria-hidden="true" />}>
+              <DocumentStatusChart rows={soEntries} />
+            </Suspense>
+          </DeferredChart>
         </ChartFrame>
 
         <ChartFrame
@@ -485,16 +450,11 @@ export function OverviewPage(): ReactNode {
           focusValuesLabel={t('dashboard.charts.focusValuesLabel')}
         >
           <div className="overview-page__aging">
-            <ResponsiveContainer width="100%" height={220}>
-              <PieChart>
-                <Pie data={agingEntries} dataKey="count" nameKey="label" outerRadius={90}>
-                  {agingEntries.map((entry, index) => (
-                    <Cell key={entry.key} fill={AGING_COLOURS[index % AGING_COLOURS.length]} />
-                  ))}
-                </Pie>
-                <Legend layout="vertical" align="right" />
-              </PieChart>
-            </ResponsiveContainer>
+            <DeferredChart>
+              <Suspense fallback={<div className="chart-frame__deferred-placeholder" aria-hidden="true" />}>
+                <ReceivablesAgingChart rows={agingEntries} />
+              </Suspense>
+            </DeferredChart>
             <ul className="overview-page__aging-rows">
               {agingEntries.map((entry) => (
                 <li key={entry.key} className="overview-page__aging-row">

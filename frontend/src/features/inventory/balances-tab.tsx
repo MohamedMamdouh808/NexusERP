@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Input, KebabMenu, Select, Skeleton, Toast } from '../../components/ui';
+import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Input, KebabMenu, Select, Skeleton, ToastStack, useToasts } from '../../components/ui';
 import type { Column } from '../../components/ui';
 import { addQuantities, formatQuantity, subtractQuantities } from '../../lib/quantity';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { useArchivedWithStockCount, usePostAdjustment, useStockBalances, useWarehouses } from './use-inventory';
 import type { AdjustmentReason, StockBalanceRow } from './use-inventory';
 import { newIdempotencyKey } from './idempotency-key';
@@ -59,7 +60,8 @@ type StatusFilter = '' | 'archivedWithStock';
 export function StockBalancesTab() {
   const { t } = useTranslation();
   const location = useLocation();
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearch] = useState('');
+  const search = useDebouncedValue(searchInput);
   const [warehouseId, setWarehouseId] = useState<string>('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
@@ -69,7 +71,7 @@ export function StockBalancesTab() {
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustProductId, setAdjustProductId] = useState<string>('');
   const [adjustWarehouseId, setAdjustWarehouseId] = useState<string>('');
-  const [toasts, setToasts] = useState<{ id: string; tone: 'success' | 'failure' | 'informational'; message: string }[]>([]);
+  const { toasts, push, dismiss } = useToasts();
 
   const { data: warehousesData } = useWarehouses();
   const { data, isPending, isError, error, refetch } = useStockBalances({
@@ -185,10 +187,6 @@ export function StockBalancesTab() {
       ? (error as Error & { requestId: string; status?: number })
       : undefined;
 
-  function dismissToast(id: string) {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
-  }
-
   function clearFilters() {
     setSearch('');
     setWarehouseId('');
@@ -199,9 +197,7 @@ export function StockBalancesTab() {
 
   return (
     <section className="stock-balances-tab" aria-label={t('inventory.balances.sectionAria')}>
-      {toasts.map((toast) => (
-        <Toast key={toast.id} id={toast.id} tone={toast.tone} message={toast.message} onDismiss={dismissToast} />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismiss} />
       {isPending ? (
         <Card title={t('inventory.balances.title')}>
           <Skeleton label={t('inventory.balances.loading')} />
@@ -230,7 +226,7 @@ export function StockBalancesTab() {
               id="balance-search"
               label={t('inventory.balances.toolbar.search')}
               placeholder={t('inventory.balances.toolbar.searchPlaceholder')}
-              value={search}
+              value={searchInput}
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
@@ -314,10 +310,7 @@ export function StockBalancesTab() {
           warehouseId={adjustWarehouseId}
           rows={balances}
           onPosted={(message) => {
-            setToasts((prev) => [
-              ...prev,
-              { id: `toast-${Date.now()}`, tone: 'success', message },
-            ]);
+            push('success', message);
           }}
           onProductPicked={(productId) => {
             setAdjustProductId(productId);
@@ -368,21 +361,23 @@ function AdjustStockDialog({
   const product = row !== undefined
     ? { productId: row.productId, sku: row.sku, productName: row.productName, warehouseId: row.warehouseId, warehouseName: row.warehouseName, onHand: row.onHand, reserved: row.reserved, archived: row.archived, hasStockRow: row.hasStockRow }
     : null;
+  const productOnHand = product?.onHand;
+  const productReserved = product?.reserved;
 
   // The preview is exact string arithmetic on the quantities as recorded.
   const preview = useMemo(() => {
-    if (product === null) return null;
+    if (productOnHand === undefined || productReserved === undefined) return null;
     const trimmed = previewQuantity.trim();
     if (trimmed === '' || !/^-?\d+(\.\d{1,3})?$/.test(trimmed)) return null;
-    const newOnHand = addQuantities(product.onHand, trimmed);
-    const available = subtractQuantities(newOnHand, product.reserved);
+    const newOnHand = addQuantities(productOnHand, trimmed);
+    const available = subtractQuantities(newOnHand, productReserved);
     return {
-      onHand: formatQuantity(product.onHand),
+      onHand: formatQuantity(productOnHand),
       newOnHand: formatQuantity(newOnHand),
-      reserved: formatQuantity(product.reserved),
+      reserved: formatQuantity(productReserved),
       available: formatQuantity(available),
     };
-  }, [product, previewQuantity]);
+  }, [productOnHand, productReserved, previewQuantity]);
 
   function changeQuantity(value: string) {
     setForm((prev) => ({ ...prev, quantity: value }));

@@ -18,6 +18,8 @@ export const listStockBalancesSchema = z
   .object({
     search: z.string().trim().max(255).optional(),
     warehouseId: z.string().uuid('Invalid warehouse id.').optional(),
+    /** Restrict to one product (used by order forms for a trusted availability note). */
+    productId: z.string().uuid('Invalid product id.').optional(),
     /** The product-level low-stock selection. */
     lowStockOnly: z
       .enum(['true', 'false'])

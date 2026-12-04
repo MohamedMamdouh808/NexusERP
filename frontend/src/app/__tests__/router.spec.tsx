@@ -32,10 +32,10 @@ function renderRoute(path: string) {
 }
 
 describe('Router (T088)', () => {
-  it('serves the overview at the root', () => {
+  it('serves the overview at the root', async () => {
     renderRoute('/');
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
   });
 
@@ -53,7 +53,7 @@ describe('Router (T088)', () => {
     const router = renderRoute('/no-such-screen');
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
   });
 });
 
@@ -72,13 +72,13 @@ describe('Every destination the sidebar offers resolves (T019)', () => {
     },
   );
 
-  it('reaches the Overview screen at the path the list gives Overview', () => {
+  it('reaches the Overview screen at the path the list gives Overview', async () => {
     const overview = availableEntries.find((entry) => entry.label === 'Overview');
     expect(overview?.path).toBe('/');
 
     renderRoute(overview?.path ?? '/no-such-screen');
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
   });
 
   it('reaches the live health panel at the path the list gives System Health', async () => {
@@ -100,9 +100,9 @@ describe('Query client (T088)', () => {
     expect(client.getDefaultOptions().queries?.retry).toBe(false);
   });
 
-  it('refreshes when a user returns to the tab', () => {
+  it('does not refetch expensive data queries just because the tab regained focus', () => {
     const client = createQueryClient();
 
-    expect(client.getDefaultOptions().queries?.refetchOnWindowFocus).toBe(true);
+    expect(client.getDefaultOptions().queries?.refetchOnWindowFocus).toBe(false);
   });
 });

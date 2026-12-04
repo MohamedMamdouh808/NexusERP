@@ -29,6 +29,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const session = useSession();
   const gTimer = useRef<number | null>(null);
+
+  // Route changes after the first paint: the main region is remounted by
+  // `key`, so scroll is reset; moving focus into it matches browser behaviour
+  // for full navigations and puts a keyboard member where the new page starts.
+  // The initial mount is skipped so members tab from where they are.
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (mounted.current) {
+      document.getElementById('main-content')?.focus();
+    }
+    mounted.current = true;
+  }, [location.pathname, location.search]);
+
   useEffect(() => {
     const shortcuts: Record<string, string> = {
       o: '/',

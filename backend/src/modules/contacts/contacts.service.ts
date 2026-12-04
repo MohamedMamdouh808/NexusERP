@@ -2,12 +2,14 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { TransactionService, type TransactionClient } from '../../platform/transaction/transaction.service';
+import { IdempotencyService } from '../../platform/idempotency/idempotency.service';
 import { AuditService } from '../audit/audit.service';
 import { AUDIT_ACTIONS, ERROR_CODES } from '@nexuserp/shared';
 import { AppException } from '../../common/errors/all-exceptions.filter';
 import { CreateContactDto } from './dto/create-contact.dto';
 import { UpdateContactDto } from './dto/update-contact.dto';
 import { ListContactsDto } from './dto/list-contacts.dto';
+import { ImportContactsDto } from './dto/import-contacts.dto';
 import { CONTACTS_USAGE_HOOK, type ContactsUsageHook } from './contacts-usage.hook';
 
 /** Escapes ILIKE/LIKE special wildcards (`%`, `_`, `\`) for safe literal substring search. */
@@ -23,6 +25,7 @@ export class ContactsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly transaction: TransactionService,
+    private readonly idempotency: IdempotencyService,
     private readonly audit: AuditService,
     @Inject(CONTACTS_USAGE_HOOK)
     private readonly usageHook: ContactsUsageHook,
@@ -116,6 +119,111 @@ export class ContactsService {
 
       return contact;
     });
+  }
+
+  /** Imports up to 100 contacts atomically and replays safely on network retries. */
+  async importMany(
+    organizationId: string,
+    userId: string,
+    idempotencyKey: string,
+    rows: ImportContactsDto,
+  ) {
+    const result = await this.idempotency.runOnce(
+      { organizationId, endpoint: '/contacts/import', key: idempotencyKey, body: rows },
+      async (tx) => {
+        const emails = rows.map((row) => row.email?.trim().toLocaleLowerCase('en-US')).filter((email): email is string => Boolean(email));
+        if (new Set(emails).size !== emails.length) {
+          throw new AppException(
+            ERROR_CODES.VALIDATION_ERROR,
+            [{ field: 'rows', code: 'DUPLICATE_EMAIL', message: 'The file contains duplicate email addresses.' }],
+            'Remove duplicate email addresses from the file and try again.',
+          );
+        }
+
+        if (emails.length > 0) {
+          const existing = await tx.contact.findMany({
+            where: {
+              organizationId,
+              OR: emails.map((email) => ({ email: { equals: email, mode: 'insensitive' as const } })),
+            },
+            select: { email: true },
+          });
+          if (existing.length > 0) {
+            throw new AppException(
+              ERROR_CODES.DUPLICATE_RECORD,
+              [{ field: 'rows', code: 'DUPLICATE_EMAIL', message: `These email addresses already exist: ${existing.map((row) => row.email).join(', ')}.` }],
+              'One or more email addresses already exist. Review the file and try again.',
+            );
+          }
+        }
+
+        const customerCount = rows.filter((row) => row.isCustomer).length;
+        const supplierCount = rows.filter((row) => !row.isCustomer && row.isSupplier).length;
+        const [firstCustomer, firstSupplier] = await Promise.all([
+          customerCount > 0 ? this.reserveContactCodes(tx, organizationId, 'contact_customer', customerCount) : null,
+          supplierCount > 0 ? this.reserveContactCodes(tx, organizationId, 'contact_supplier', supplierCount) : null,
+        ]);
+        let customerOffset = 0;
+        let supplierOffset = 0;
+        const prepared = rows.map((row) => {
+          const isCustomer = row.isCustomer;
+          const prefix = isCustomer ? 'CUST' : 'SUPP';
+          const first = isCustomer ? firstCustomer : firstSupplier;
+          const offset = isCustomer ? customerOffset++ : supplierOffset++;
+          const number = first === null ? 0 : first + offset;
+          return {
+            organizationId,
+            code: `${prefix}-${String(number).padStart(5, '0')}`,
+            name: row.name.trim(),
+            email: row.email?.trim() || null,
+            phone: row.phone?.trim() || null,
+            isCustomer: row.isCustomer,
+            isSupplier: row.isSupplier,
+            addressLine1: row.addressLine1?.trim() || null,
+            addressLine2: row.addressLine2?.trim() || null,
+            city: row.city?.trim() || null,
+            region: row.region?.trim() || null,
+            postalCode: row.postalCode?.trim() || null,
+            country: row.country?.trim() || null,
+            isArchived: false,
+            version: 1,
+          };
+        });
+
+        await tx.contact.createMany({ data: prepared });
+        const contacts = await tx.contact.findMany({
+          where: { organizationId, code: { in: prepared.map((row) => row.code) } },
+        });
+        const byCode = new Map(contacts.map((contact) => [contact.code, contact]));
+        const ordered = prepared.map((row) => {
+          const contact = byCode.get(row.code);
+          if (!contact) throw new Error('Imported contact was not returned by the database.');
+          return contact;
+        });
+
+        await this.audit.recordMany(ordered.map((contact) => ({
+          organizationId,
+          userId,
+          action: AUDIT_ACTIONS.contactsCreated,
+          recordType: 'contact',
+          recordId: contact.id,
+          after: {
+            code: contact.code,
+            name: contact.name,
+            email: contact.email,
+            phone: contact.phone,
+            isCustomer: contact.isCustomer,
+            isSupplier: contact.isSupplier,
+            addressLine1: contact.addressLine1,
+            city: contact.city,
+            country: contact.country,
+          },
+        })));
+
+        return { status: 201, body: ordered };
+      },
+    );
+    return result.body;
   }
 
   /**
@@ -573,6 +681,21 @@ export class ContactsService {
   /**
    * Helper to allocate and format document sequence codes atomically.
    */
+  private async reserveContactCodes(
+    tx: TransactionClient,
+    organizationId: string,
+    sequenceName: string,
+    count: number,
+  ): Promise<number> {
+    const sequence = await tx.documentSequence.upsert({
+      where: { organizationId_name: { organizationId, name: sequenceName } },
+      update: { currentValue: { increment: count } },
+      create: { organizationId, name: sequenceName, currentValue: count },
+      select: { currentValue: true },
+    });
+    return sequence.currentValue - count + 1;
+  }
+
   private async allocateSequenceCode(
     tx: TransactionClient,
     organizationId: string,

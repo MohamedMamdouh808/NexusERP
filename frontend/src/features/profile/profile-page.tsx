@@ -34,7 +34,7 @@ import { listAuditEntries } from '../../services/audit-client';
 import { ACTIVITY_LABELS } from '../../features/overview/activity-labels';
 import { useQuery } from '@tanstack/react-query';
 
-const LANDING_KEY = 'nexuserp_landing_page';
+import { readLandingPage, writeLandingPage } from '../../lib/landing-page';
 
 function initials(email: string, name?: string | null): string {
   const source = (name ?? email).trim();
@@ -96,20 +96,10 @@ export function ProfilePage() {
   }
 
   // --- Default landing page preference ---
-  const [landingPage, setLandingPage] = useState<string>(() => {
-    try {
-      return localStorage.getItem(LANDING_KEY) ?? '/';
-    } catch {
-      return '/';
-    }
-  });
+  const [landingPage, setLandingPage] = useState<string>(readLandingPage);
   function chooseLanding(value: string) {
     setLandingPage(value);
-    try {
-      localStorage.setItem(LANDING_KEY, value);
-    } catch {
-      /* ignore */
-    }
+    writeLandingPage(value);
   }
 
   // --- Recent activity ---
@@ -148,7 +138,10 @@ export function ProfilePage() {
     { keys: 'g then c', action: t('profile.shortcuts.contacts') },
     { keys: 'g then r', action: t('profile.shortcuts.reports') },
     { keys: 'g then v', action: t('profile.shortcuts.invoicing') },
+    { keys: 'g then w', action: t('profile.shortcuts.purchasing') },
     { keys: 'g then u', action: t('profile.shortcuts.users') },
+    { keys: 'g then a', action: t('profile.shortcuts.auditLog') },
+    { keys: 'g then d', action: t('profile.shortcuts.settings') },
   ];
 
   return (

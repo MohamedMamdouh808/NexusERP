@@ -33,9 +33,14 @@ export interface BadgeProps {
   readonly tone?: StatusTone;
   readonly children?: ReactNode;
   readonly className?: string;
+  /**
+   * Suppress the live `role="status"` when the badge sits in a table cell whose
+   * text is already announced as part of the row (prevents double announcements).
+   */
+  readonly decorative?: boolean;
 }
 
-export function Badge({ status, tone, children, className }: BadgeProps) {
+export function Badge({ status, tone, children, className, decorative = false }: BadgeProps) {
   const resolvedTone = tone ?? (status ? STATUS_TO_TONE[status] ?? 'neutral' : 'neutral');
   const content = children ?? status;
 
@@ -43,7 +48,7 @@ export function Badge({ status, tone, children, className }: BadgeProps) {
     <span
       className={['badge', className].filter(Boolean).join(' ')}
       data-tone={resolvedTone}
-      role="status"
+      role={decorative ? undefined : 'status'}
     >
       {content}
     </span>

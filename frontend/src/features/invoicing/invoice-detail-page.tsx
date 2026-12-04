@@ -15,7 +15,8 @@ import {
   Input,
   Skeleton,
   Textarea,
-  Toast,
+  ToastStack,
+  useToasts,
 } from '../../components/ui';
 import type { Column, ToastTone } from '../../components/ui';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
@@ -57,15 +58,17 @@ export function InvoiceDetailPage() {
   const [error, setError] = useState('');
   const [dueDateError, setDueDateError] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const [toasts, setToasts] = useState<{ id: string; tone: ToastTone; message: string }[]>([]);
+  const { toasts, push, dismiss } = useToasts();
   // An attempt whose outcome was never known keeps its key, so reopening the
   // dialog resumes the SAME attempt instead of risking a second document.
   const issueOutcomeUnknown = useRef(false);
   const voidOutcomeUnknown = useRef(false);
   const invoice = query.data;
+  const invoiceId = invoice?.id;
+  const invoiceDueDate = invoice?.dueDate;
   useEffect(() => {
-    if (invoice) setDueDate(invoice.dueDate ?? '');
-  }, [invoice?.id, invoice?.dueDate]);
+    setDueDate(invoiceDueDate ?? '');
+  }, [invoiceId, invoiceDueDate]);
   const noticeConsumed = useRef(false);
   useEffect(() => {
     const state = location.state;
@@ -73,16 +76,9 @@ export function InvoiceDetailPage() {
       return;
     }
     noticeConsumed.current = true;
-    setToasts((items) => [
-      ...items,
-      {
-        id: `invoice-created-${Date.now()}`,
-        tone: 'success',
-        message: String((state as { notice: unknown }).notice),
-      },
-    ]);
+    push('success', String((state as { notice: unknown }).notice));
     navigate(location.pathname, { replace: true });
-  }, [location.state, location.pathname, navigate]);
+  }, [location.state, location.pathname, navigate, push]);
   // A list action arrives as ?action=issue|void. It is consumed once: after the
   // dialog opens the parameter is dropped, so a refetch cannot reopen it.
   const actionConsumed = useRef(false);
@@ -140,7 +136,7 @@ export function InvoiceDetailPage() {
   const canPay = ['ISSUED', 'PARTIALLY_PAID'].includes(invoice.status);
   const statusLabel = t(`invoicing.status.${invoice.status}`);
   function toast(message: string, tone: ToastTone = 'success') {
-    setToasts((items) => [...items, { id: `inv-toast-${Date.now()}`, tone, message }]);
+    push(tone, message);
   }
   function issueFailed(failure: unknown) {
     issueOutcomeUnknown.current = isUnknownOutcome(failure);
@@ -428,15 +424,7 @@ export function InvoiceDetailPage() {
           error={error}
         />
       </Dialog>
-      {toasts.map((item) => (
-        <Toast
-          key={item.id}
-          id={item.id}
-          tone={item.tone}
-          message={item.message}
-          onDismiss={() => setToasts((list) => list.filter((toastItem) => toastItem.id !== item.id))}
-        />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismiss} />
     </section>
   );
 }

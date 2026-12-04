@@ -23,4 +23,12 @@ describe('bundle budget', () => {
     );
     expect(result.violations.some((violation) => violation.scope === 'route:reports')).toBe(true);
   });
+
+  it('keeps the deferred chart library under its own budget', () => {
+    const result = evaluateBundleBudgets(
+      [{ name: 'PieChart-abc.js', bytes: 500 * 1024 }],
+      { total: 10_000, perChunk: 10_000, routes: { chart: 450 } },
+    );
+    expect(result.violations.some((violation) => violation.scope === 'route:chart')).toBe(true);
+  });
 });

@@ -97,6 +97,7 @@ export function buildProductsQuery(params: ListProductsParams): string {
 /** The list, with the server's own defaults when the caller names none. */
 export async function listProducts(
   params: ListProductsParams = {},
+  signal?: AbortSignal,
 ): Promise<ApiResult<ProductListResponse>> {
   const withDefaults: ListProductsParams = {
     status: PRODUCT_LIST_DEFAULTS.status,
@@ -108,7 +109,7 @@ export async function listProducts(
   };
   return requestJson<ProductListResponse>(
     `${API_BASE}/products${buildProductsQuery(withDefaults)}`,
-    { method: 'GET' },
+    { method: 'GET', signal },
   );
 }
 
@@ -129,6 +130,20 @@ export async function createProduct(input: CreateProductInput): Promise<ApiResul
       sellingPrice: input.sellingPrice,
       ...(input.lowStockThreshold ? { lowStockThreshold: input.lowStockThreshold } : {}),
     }),
+  });
+}
+
+export async function importProducts(
+  rows: readonly CreateProductInput[],
+  idempotencyKey: string,
+): Promise<ApiResult<readonly Product[]>> {
+  return requestJson<readonly Product[]>(`${API_BASE}/products/import`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(rows),
   });
 }
 

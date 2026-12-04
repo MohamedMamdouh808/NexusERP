@@ -342,6 +342,9 @@ export class SalesService {
         const productIds = Array.from(byProductId.keys()).sort();
         await this.lockBalances(tx, organizationId, productIds);
 
+        // Read all balances in one round trip (was N×2 queries: reserved + onHand per product).
+        const balances = await this.balanceForProducts(tx, organizationId, order.warehouseId, productIds);
+
         const short: Array<{
           productId: string;
           productName: string;
@@ -351,19 +354,8 @@ export class SalesService {
 
         for (const productId of productIds) {
           const line = byProductId.get(productId)!;
-          const reserved = await this.reservedForBalance(
-            tx,
-            organizationId,
-            order.warehouseId,
-            productId,
-          );
-          const onHand = await this.onHandForBalance(
-            tx,
-            organizationId,
-            order.warehouseId,
-            productId,
-          );
-          const available = new Prisma.Decimal(onHand).minus(new Prisma.Decimal(reserved));
+          const balance = balances.get(productId) ?? { reserved: '0', onHand: '0' };
+          const available = new Prisma.Decimal(balance.onHand).minus(new Prisma.Decimal(balance.reserved));
           if (available.lessThan(line.quantity)) {
             short.push({
               productId,
@@ -749,6 +741,58 @@ export class SalesService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /**
+   * The shipped orders that still need an invoice.
+   *
+   * The invoice dialog used to page through the WHOLE invoice history and the
+   * whole shipped-order list in the browser to work this out, which is O(n)
+   * requests and memory for a large organization. One `NOT EXISTS` answers it
+   * on the server: a shipped order is invoicable when it has no non-void
+   * invoice. A void invoice does not block, because that order may be invoiced
+   * again.
+   */
+  async listInvoicableOrders(organizationId: string) {
+    const client = this.transaction.getClient();
+    const rows = await client.$queryRaw<
+      {
+        orderId: string;
+        orderNumber: string;
+        customerId: string;
+        customerName: string;
+        total: string;
+      }[]
+    >(Prisma.sql`
+      SELECT
+        o."id"::text AS "orderId",
+        o."number" AS "orderNumber",
+        o."customer_id"::text AS "customerId",
+        c."name" AS "customerName",
+        o."total"::text AS "total"
+      FROM "sales_orders" o
+      JOIN "contacts" c
+        ON c."organization_id" = o."organization_id" AND c."id" = o."customer_id"
+      WHERE o."organization_id" = ${organizationId}::uuid
+        AND o."status" = 'SHIPPED'
+        AND NOT EXISTS (
+          SELECT 1
+          FROM "invoices" i
+          WHERE i."organization_id" = o."organization_id"
+            AND i."sales_order_id" = o."id"
+            AND i."status" <> 'VOID'
+        )
+      ORDER BY o."number" ASC
+      LIMIT 500
+    `);
+
+    return rows.map((row) => ({
+      orderId: row.orderId,
+      orderNumber: row.orderNumber,
+      customerId: row.customerId,
+      customerName: row.customerName,
+      total: new Prisma.Decimal(row.total).toFixed(2),
+    }));
   }
 
   /** One sales order with its lines and its shipment history (newest first). */
@@ -1195,36 +1239,31 @@ export class SalesService {
   // Balance helpers
   // -----------------------------------------------------------------------
 
-  private async reservedForBalance(
+  /**
+   * Reads reserved + on-hand for every product in a single round trip.
+   * Used by confirmOrder so the stock check is one query instead of N×2.
+   */
+  private async balanceForProducts(
     tx: TransactionClient,
     organizationId: string,
     warehouseId: string,
-    productId: string,
-  ): Promise<string> {
-    const rows = await tx.$queryRaw<{ reserved: string }[]>(Prisma.sql`
-      SELECT "reserved"::text AS "reserved"
-      FROM "stock_balances"
-      WHERE "organization_id" = ${organizationId}::uuid
-        AND "warehouse_id" = ${warehouseId}::uuid
-        AND "product_id" = ${productId}::uuid
-    `);
-    return rows[0]?.reserved ?? '0';
-  }
-
-  private async onHandForBalance(
-    tx: TransactionClient,
-    organizationId: string,
-    warehouseId: string,
-    productId: string,
-  ): Promise<string> {
-    const rows = await tx.$queryRaw<{ on_hand: string }[]>(Prisma.sql`
-      SELECT "on_hand"::text AS "on_hand"
-      FROM "stock_balances"
-      WHERE "organization_id" = ${organizationId}::uuid
-        AND "warehouse_id" = ${warehouseId}::uuid
-        AND "product_id" = ${productId}::uuid
-    `);
-    return rows[0]?.on_hand ?? '0';
+    productIds: readonly string[],
+  ): Promise<Map<string, { reserved: string; onHand: string }>> {
+    const map = new Map<string, { reserved: string; onHand: string }>();
+    if (productIds.length === 0) return map;
+    const rows = await tx.$queryRaw<{ productId: string; reserved: string; on_hand: string }[]>(
+      Prisma.sql`
+        SELECT "product_id"::text AS "productId", "reserved"::text AS "reserved", "on_hand"::text AS "on_hand"
+        FROM "stock_balances"
+        WHERE "organization_id" = ${organizationId}::uuid
+          AND "warehouse_id" = ${warehouseId}::uuid
+          AND "product_id" IN (${Prisma.join(productIds.map((id) => Prisma.sql`${id}::uuid`))})
+      `,
+    );
+    for (const row of rows) {
+      map.set(row.productId, { reserved: row.reserved ?? '0', onHand: row.on_hand ?? '0' });
+    }
+    return map;
   }
 
   // -----------------------------------------------------------------------

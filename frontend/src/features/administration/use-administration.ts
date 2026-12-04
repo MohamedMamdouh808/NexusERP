@@ -14,8 +14,8 @@ function toChanges(entry: { before: unknown; after: unknown }): readonly AuditCh
 
 const keys = { users: ['users'] as const, roles: ['roles'] as const, permissions: ['permissions'] as const, audit: ['audit'] as const };
 function refresh(queryClient: ReturnType<typeof useQueryClient>) { for (const queryKey of Object.values(keys)) void queryClient.invalidateQueries({ queryKey }); void queryClient.invalidateQueries({ queryKey: ['shell', 'organizations'] }); void queryClient.invalidateQueries({ queryKey: ['dashboard'] }); }
-export const useUsers = (query: UserQuery) => useQuery({ queryKey: [...keys.users, query], queryFn: () => adminClient.listMembers(query) });
-export const useAllUsers = () => useQuery({ queryKey: [...keys.users, 'all'], queryFn: () => adminClient.listMembers({ page: 1, pageSize: 100 }) });
+export const useUsers = (query: UserQuery) => useQuery({ queryKey: [...keys.users, query], queryFn: ({ signal }) => adminClient.listMembers(query, signal) });
+export const useAllUsers = () => useQuery({ queryKey: [...keys.users, 'all'], queryFn: ({ signal }) => adminClient.listMembers({ page: 1, pageSize: 100 }, signal) });
 export const useUser = (_id: string) => useQuery({ queryKey: [...keys.users, _id], queryFn: async () => null, enabled: false });
 export const useRoles = () => useQuery({ queryKey: keys.roles, queryFn: () => adminClient.listRoles() });
 export const useRole = (id: string) => useQuery({ queryKey: [...keys.roles, id], queryFn: () => adminClient.getRole(id), enabled: id !== '' && id !== 'new' });
@@ -23,7 +23,7 @@ export const usePermissions = () => useQuery({ queryKey: keys.permissions, query
 export const useAudit = (query: AuditQuery) =>
   useQuery({
     queryKey: [...keys.audit, query],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const result = await listAuditEntries({
         from: query.startDate,
         to: query.endDate,
@@ -32,7 +32,7 @@ export const useAudit = (query: AuditQuery) =>
         recordType: query.recordType,
         page: query.page,
         pageSize: query.pageSize,
-      });
+      }, signal);
       if (!result.ok) throw new Error(result.failure.message);
       return {
         items: result.data.entries.map((entry) => ({

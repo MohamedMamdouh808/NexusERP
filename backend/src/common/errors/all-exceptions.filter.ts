@@ -164,7 +164,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
-      const details = toValidationDetails(exception);
+      // Validation details belong to a 400. Splitting the message of a 404 or a
+      // 409 on its first space would invent a field ("Sales" for "Sales order
+      // not found.") and mangle the sentence, so only validation failures are
+      // taken apart.
+      const details = status === HttpStatus.BAD_REQUEST ? toValidationDetails(exception) : [];
       const code = this.codeForStatus(status);
 
       if (code === ERROR_CODES.VALIDATION_ERROR && details.length > 0) {
@@ -224,10 +228,29 @@ export class AllExceptionsFilter implements ExceptionFilter {
    * Returns a message that is safe to send.
    *
    * A handler may have set a deliberate message (an `AppException` does), but an
-   * arbitrary thrown message is not trusted: it could contain a query or a path. Only the
-   * catalogued default is used unless the exception is one of ours.
+   * arbitrary thrown message is not trusted: it could contain a query or a path.
+   *
+   * The one exception is a resource-not-found sentence: every service throws
+   * `NotFoundException('<Entity> not found.')`, and collapsing those into
+   * "Record not found." tells the user nothing about WHAT is missing (FR-024's
+   * spirit: say what failed, not just that something did). The match is a narrow
+   * allowlist - a short capitalised label ending in " not found." - so a leaked
+   * driver message such as `postgres://user:pw@host/db` can never pass through.
    */
-  private safeMessage(_exception: HttpException, code: ErrorCode): string {
+  private safeMessage(exception: HttpException, code: ErrorCode): string {
+    if (exception.getStatus() === HttpStatus.NOT_FOUND) {
+      const response = exception.getResponse();
+      const raw =
+        typeof response === 'string'
+          ? response
+          : (response as { message?: unknown } | null)?.message;
+      if (
+        typeof raw === 'string' &&
+        /^[A-Z][A-Za-z0-9 ,'()/-]{0,80} not found\.$/.test(raw)
+      ) {
+        return raw;
+      }
+    }
     return DEFAULT_ERROR_MESSAGES[code] ?? DEFAULT_ERROR_MESSAGES[ERROR_CODES.INTERNAL_ERROR];
   }
 }

@@ -13,7 +13,7 @@ import {
   updateInvoiceDueDate,
   voidInvoice,
 } from '../../services/invoicing-client';
-import { listSalesOrders } from '../../services/sales-client';
+import { listInvoicableOrders } from '../../services/sales-client';
 import type {
   CreateInvoiceFromOrderInput,
   InvoiceQuery,
@@ -53,8 +53,8 @@ export const paymentKeys = ['payments'] as const;
 export function useInvoices(query: InvoiceQuery) {
   return useQuery({
     queryKey: [...invoiceKeys, query],
-    queryFn: async () => {
-      const result = await listInvoices(query);
+    queryFn: async ({ signal }) => {
+      const result = await listInvoices(query, signal);
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
@@ -73,7 +73,7 @@ export function useInvoice(id: string) {
   });
 }
 
-/** The candidates the Create Invoice dialog offers: SHIPPED orders, via the real Sales list. */
+/** The candidates the Create Invoice dialog offers: SHIPPED orders with no non-void invoice. */
 export interface InvoicableOrderCandidate {
   readonly orderId: string;
   readonly orderNumber: string;
@@ -86,55 +86,14 @@ export function useInvoicableOrders() {
   return useQuery({
     queryKey: [...invoiceKeys, 'invoicable'],
     queryFn: async (): Promise<readonly InvoicableOrderCandidate[]> => {
-      const [result, invoicedOrderIds] = await Promise.all([
-        listSalesOrders({
-          status: 'SHIPPED',
-          page: 1,
-          pageSize: 100,
-          sortBy: 'number',
-          sortOrder: 'asc',
-        }),
-        listInvoicedOrderIds(),
-      ]);
+      const result = await listInvoicableOrders();
       if (!result.ok) throw toError(result.failure);
-      return result.data.items
-        .filter((order) => !invoicedOrderIds.has(order.id))
-        .map((order) => ({
-          orderId: order.id,
-          orderNumber: order.number,
-          customerId: order.customerId,
-          customerName: order.customerName,
-          total: order.total,
-        }));
+      const body: unknown = result.data;
+      return Array.isArray(body)
+        ? (body as readonly InvoicableOrderCandidate[])
+        : ((body as { items?: readonly InvoicableOrderCandidate[] }).items ?? []);
     },
   });
-}
-
-/**
- * The order ids that already carry a NON-VOID invoice.
- *
- * The service offers no "invoiced" flag on the sales list, and one non-void
- * invoice is the limit per order, so the dialog pages through the invoice list
- * and keeps the non-void rows. A void invoice does not block: its order may be
- * invoiced again. The scan is bounded so a very large organization cannot make
- * the dialog paginate forever; the server still refuses a duplicate.
- */
-async function listInvoicedOrderIds(): Promise<ReadonlySet<string>> {
-  const ids = new Set<string>();
-  for (let page = 1; page <= 50; page += 1) {
-    const result = await listInvoices({
-      page,
-      pageSize: 100,
-      sortBy: 'createdAt',
-      sortOrder: 'asc',
-    });
-    if (!result.ok) throw toError(result.failure);
-    for (const invoice of result.data.items) {
-      if (invoice.status !== 'VOID') ids.add(invoice.orderId);
-    }
-    if (result.data.items.length < 100) break;
-  }
-  return ids;
 }
 
 /** The order's current non-void invoice, if it has one. A VOID one does not count. */
@@ -142,14 +101,14 @@ export function useInvoiceForOrder(orderId: string) {
   return useQuery({
     queryKey: [...invoiceKeys, 'for-order', orderId],
     enabled: orderId !== '',
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const result = await listInvoices({
         orderId,
         page: 1,
         pageSize: 100,
         sortBy: 'createdAt',
         sortOrder: 'asc',
-      });
+      }, signal);
       if (!result.ok) throw toError(result.failure);
       return result.data.items.find((invoice) => invoice.status !== 'VOID') ?? null;
     },
@@ -159,8 +118,8 @@ export function useInvoiceForOrder(orderId: string) {
 export function usePayments(query: PaymentQuery) {
   return useQuery({
     queryKey: [...paymentKeys, query],
-    queryFn: async () => {
-      const result = await listPayments(query);
+    queryFn: async ({ signal }) => {
+      const result = await listPayments(query, signal);
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },

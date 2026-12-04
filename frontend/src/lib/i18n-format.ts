@@ -15,6 +15,7 @@
 import { storedLanguage } from '../i18n';
 import type { AppLanguage } from '../i18n';
 import { useSession } from '../services/auth-session';
+import { formatQuantity } from './quantity';
 
 export function intlLocale(language: AppLanguage = storedLanguage()): string {
   return language === 'ar' ? 'ar' : 'en';
@@ -46,6 +47,28 @@ export function formatNumber(value: number | string, language: AppLanguage = sto
   const parsed = typeof value === 'number' ? value : Number(value);
   if (Number.isNaN(parsed)) return String(value);
   return new Intl.NumberFormat(intlLocale(language)).format(parsed);
+}
+
+/**
+ * Formats a quantity without converting its full decimal value to a JS number.
+ * BigInt handles the grouped integer part exactly; Intl supplies locale digits
+ * and the decimal separator for RTL languages.
+ */
+export function formatQuantityLocalized(value: string, language: AppLanguage = storedLanguage()): string {
+  const [integerPart = '0', fractionPart = ''] = formatQuantity(value).split('.');
+  const negative = integerPart.startsWith('-');
+  const absoluteInteger = negative ? integerPart.slice(1) : integerPart;
+  const formatter = new Intl.NumberFormat(intlLocale(language), { maximumFractionDigits: 0 });
+  const groupedInteger = `${negative ? formatter.format(-BigInt(absoluteInteger)) : formatter.format(BigInt(absoluteInteger))}`;
+  if (!fractionPart) return groupedInteger;
+
+  const decimalSeparator = new Intl.NumberFormat(intlLocale(language))
+    .formatToParts(1.1)
+    .find((part) => part.type === 'decimal')?.value ?? '.';
+  const localizedFraction = [...fractionPart]
+    .map((digit) => formatter.format(BigInt(digit)))
+    .join('');
+  return `${groupedInteger}${decimalSeparator}${localizedFraction}`;
 }
 
 export function formatPercent(

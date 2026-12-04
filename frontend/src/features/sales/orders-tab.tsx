@@ -1,7 +1,9 @@
 import { useTranslation } from 'react-i18next';
 
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 
 import {
   Badge,
@@ -14,10 +16,11 @@ import {
   KebabMenu,
   Select,
   Skeleton,
-  Toast,
+  ToastStack,
+  useToasts,
 } from '../../components/ui';
 import { INVENTORY_PERMISSIONS, SALES_PERMISSIONS } from '@nexuserp/shared';
-import type { Column, ToastTone } from '../../components/ui';
+import type { Column } from '../../components/ui';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
 import { hasPermission, useSession } from '../../services/auth-session';
 import {
@@ -51,15 +54,15 @@ export function OrdersTab() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const currency = useOrganizationCurrency();
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearch] = useState('');
+  const search = useDebouncedValue(searchInput);
   const [status, setStatus] = useState<string>('');
   const [page, setPage] = useState(1);
   const [pageSize] = useState(10);
   const [sort, setSort] = useState<SalesOrderSortField>('number');
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
 
-  // Local toasts: the shell has no toast provider, so pages render Toast rows (see the gallery pattern).
-  const [toasts, setToasts] = useState<{ id: string; tone: ToastTone; message: string }[]>([]);
+  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
   const [confirmTarget, setConfirmTarget] = useState<{ id: string; number: string; version: number } | null>(null);
   const [shipTarget, setShipTarget] = useState<{ id: string; number: string } | null>(null);
   const [cancelTarget, setCancelTarget] = useState<{ id: string; number: string; status: SalesOrderStatus; version: number } | null>(null);
@@ -91,14 +94,6 @@ export function OrdersTab() {
 
   const orders = data?.items ?? [];
   const total = data?.total ?? 0;
-
-  function pushToast(tone: ToastTone, message: string) {
-    setToasts((prev) => [...prev, { id: `toast-${Date.now()}-${Math.random().toString(36).slice(2)}`, tone, message }]);
-  }
-
-  function dismissToast(id: string) {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
-  }
 
   function openConfirmFromRow(row: OrderRow) {
     // The idempotency key is generated when the dialog opens and reused on
@@ -188,9 +183,9 @@ export function OrdersTab() {
         header: t('sales.orders.columns.soNumber'),
         sortable: true,
         render: (row) => (
-          <a href={`/sales/${row.id}`} className="inventory-product-link">
+          <Link to={`/sales/${row.id}`} className="inventory-product-link">
             <span className="mono">{row.number}</span>
-          </a>
+          </Link>
         ),
       },
       { key: 'customerName', header: t('sales.orders.columns.customer'), sortable: true },
@@ -199,7 +194,7 @@ export function OrdersTab() {
         key: 'status',
         header: t('sales.orders.columns.status'),
         sortable: true,
-        render: (row) => <Badge status={row.status}>{t(`sales.status.${row.status}`)}</Badge>,
+        render: (row) => <Badge status={row.status} decorative>{t(`sales.status.${row.status}`)}</Badge>,
       },
       { key: 'orderDate', header: t('sales.orders.columns.orderDate'), sortable: true },
       {
@@ -260,9 +255,7 @@ export function OrdersTab() {
 
   return (
     <div className="orders-tab" aria-label={t('sales.orders.sectionAria')}>
-      {toasts.map((toast) => (
-        <Toast key={toast.id} id={toast.id} tone={toast.tone} message={toast.message} onDismiss={dismissToast} />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
       {isPending ? (
         <Card title={t('sales.orders.title')}>
           <Skeleton label={t('sales.orders.loading')} />
@@ -298,7 +291,7 @@ export function OrdersTab() {
               id="sales-order-search"
               label={t('sales.orders.filters.search')}
               placeholder={t('sales.orders.filters.searchPlaceholder')}
-              value={search}
+              value={searchInput}
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);

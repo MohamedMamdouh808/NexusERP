@@ -46,7 +46,7 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 
 // --- Purchase orders -----------------------------------------------------------
 
-export async function listPurchaseOrders(query: PurchaseOrderQuery): Promise<ApiResult<PurchaseOrderPage>> {
+export async function listPurchaseOrders(query: PurchaseOrderQuery, signal?: AbortSignal): Promise<ApiResult<PurchaseOrderPage>> {
   return requestJson<PurchaseOrderPage>(
     `${API_BASE}/purchase-orders${buildQuery({
       search: query.search,
@@ -56,7 +56,7 @@ export async function listPurchaseOrders(query: PurchaseOrderQuery): Promise<Api
       sortBy: query.sortBy,
       sortOrder: query.sortOrder,
     })}`,
-    { method: 'GET' },
+    { method: 'GET', signal },
   );
 }
 
@@ -152,7 +152,7 @@ export async function receiveGoods(input: ReceiveGoodsInput): Promise<ApiResult<
   );
 }
 
-export async function listGoodsReceipts(query: GoodsReceiptQuery): Promise<ApiResult<GoodsReceiptPage>> {
+export async function listGoodsReceipts(query: GoodsReceiptQuery, signal?: AbortSignal): Promise<ApiResult<GoodsReceiptPage>> {
   return requestJson<GoodsReceiptPage>(
     `${API_BASE}/goods-receipts${buildQuery({
       search: query.search,
@@ -163,6 +163,6 @@ export async function listGoodsReceipts(query: GoodsReceiptQuery): Promise<ApiRe
       sortBy: query.sortBy,
       sortOrder: query.sortOrder,
     })}`,
-    { method: 'GET' },
+    { method: 'GET', signal },
   );
 }

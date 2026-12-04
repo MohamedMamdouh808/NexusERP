@@ -1261,6 +1261,35 @@
   color: var(--color-primary);
 }
 
+/* Password controls: show/hide toggle and registration strength meter */
+.password-input__field { position: relative; display: block; }
+.password-input__field .input { padding-inline-end: calc(var(--spacing-3xl) + var(--spacing-sm)); }
+.password-input__toggle {
+  position: absolute;
+  inset-inline-end: var(--spacing-xs);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--spacing-3xl);
+  block-size: calc(100% - (var(--spacing-xs) * 2));
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+.password-input__toggle:hover { color: var(--color-foreground); background: var(--color-muted); }
+
+.password-strength { display: grid; gap: var(--spacing-xs); margin-block-start: var(--spacing-sm); }
+.password-strength__bars { display: flex; gap: var(--spacing-xs); }
+.password-strength__bar { flex: 1; block-size: 4px; border-radius: var(--radius-pill); background: var(--color-border); }
+.password-strength__bar.is-filled.strength-1 { background: var(--color-destructive); }
+.password-strength__bar.is-filled.strength-2 { background: var(--color-warning); }
+.password-strength__bar.is-filled.strength-3 { background: var(--color-success); }
+.password-strength__label { font-size: 0.8125rem; color: var(--color-muted-foreground); }
+
 .auth-screen__status {
   margin: 0;
   color: var(--color-muted-foreground);
@@ -1741,6 +1770,16 @@
 .allocation-input input { width: 7rem; padding: var(--spacing-sm); border: 1px solid var(--color-input-border); border-radius: var(--radius-sm); text-align: end; font-variant-numeric: tabular-nums; }
 .payment-submit { justify-content: flex-end; margin: var(--spacing-md) 0; }
 .sales-invoice-link { color: var(--color-primary); font-family: var(--font-mono); }
+.report-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: var(--spacing-md); padding-block-end: var(--spacing-md); }
+.report-toolbar .form-control { flex: 1 1 16rem; max-width: 24rem; }
+.report-toolbar__summary { margin: 0 0 var(--spacing-sm); color: var(--color-muted-foreground); font-size: .875rem; }
+.report-aging { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--spacing-sm); margin-block-end: var(--spacing-md); }
+.report-aging__bucket { display: grid; gap: .125rem; padding: var(--spacing-sm) var(--spacing-md); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-muted); }
+.report-aging__bucket strong { font-variant-numeric: tabular-nums; }
+.report-aging__label { font-size: .75rem; color: var(--color-muted-foreground); }
+.report-aging__count { font-size: .75rem; color: var(--color-muted-foreground); }
+@media (max-width: 1023px) { .report-aging { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 639px) { .report-aging { grid-template-columns: minmax(0, 1fr); } }
 .report-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spacing-md); margin-bottom: var(--spacing-lg); }
 .report-kpis .card { display: grid; gap: var(--spacing-sm); }
 .report-kpis strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
@@ -1873,6 +1912,30 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacing-sm);
+  max-inline-size: min(24rem, calc(100vw - 2 * var(--spacing-lg)));
+  pointer-events: none;
+}
+
+.toast-container .toast {
+  pointer-events: auto;
+  animation: toast-in var(--motion-duration-standard) var(--motion-easing-standard);
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(0.5rem) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-container .toast { animation: none; }
+}
+
+@media (max-width: 640px) {
+  .toast-container {
+    inset-inline: var(--spacing-md);
+    inset-block-end: var(--spacing-md);
+    max-inline-size: none;
+  }
 }
 
 .toast {
@@ -2238,6 +2301,9 @@
 .command-palette__panel { position: relative; z-index: 1; width: min(42rem, calc(100vw - var(--spacing-xl))); max-height: min(34rem, calc(100dvh - var(--spacing-2xl))); margin: var(--shell-topbar-height) auto var(--spacing-xl); display: grid; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-card); box-shadow: var(--shadow-xl); }
 .command-palette__panel .form-control { margin: 0; padding: var(--spacing-md); border-bottom: 1px solid var(--color-border); }
 .command-palette__results { overflow: auto; padding: var(--spacing-sm); display: grid; gap: var(--spacing-xs); }
+.command-palette__section-label { margin: 0 0 0 0; padding: 0 0 0 var(--spacing-sm); color: var(--color-muted-foreground); font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.command-palette__section-label:not(:first-child) { margin-top: var(--spacing-sm); }
+.command-palette__group { display: grid; gap: var(--spacing-xs); }
 .command-palette__item { display: grid; grid-template-columns: var(--spacing-lg) 1fr auto; align-items: center; gap: var(--spacing-sm); width: 100%; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-foreground); padding: var(--spacing-sm); text-align: start; cursor: pointer; }
 .command-palette__item:hover, .command-palette__item--selected { background: var(--color-muted); }
 .command-palette__item--selected { outline: 2px solid var(--color-ring); outline-offset: calc(var(--spacing-xs) * -0.5); }
@@ -3096,6 +3162,7 @@
 .overview-page__aging-rows .dashboard-kpi__count { background: var(--color-muted); }
 .chart-frame__body { position: relative; }
 .chart-frame__canvas { display: block; }
+.chart-frame__deferred-placeholder { min-height: 13.75rem; }
 /* Keyboard users can focus the same values a hover tooltip would show. */
 .chart-frame__focus { position: absolute; inset-block-start: 0; inset-inline-start: 0; min-inline-size: 100%; max-height: 220px; overflow: auto; padding: var(--spacing-sm); border-radius: var(--radius-md); background: var(--color-card); box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: opacity var(--motion-duration-fast) var(--motion-easing-standard); }
 .chart-frame__focus:focus,
@@ -3241,3 +3308,66 @@
 .dashboard-widget__empty { display: grid; gap: var(--spacing-sm); padding: var(--spacing-md) 0; }
 .dashboard-widget__empty-title { margin: 0; font-size: 1rem; font-weight: 600; }
 .dashboard-widget__empty-description { margin: 0; font-size: 0.875rem; color: var(--color-muted-foreground); }
+
+/* Forced-colors mode (Windows High Contrast and other OS contrast themes).
+   Nothing is styled to match a specific palette: the OS supplies system
+   colours for backgrounds, text and borders, so we keep the semantic class
+   system and only make sure colour alone never carries information. */
+@media (forced-colors: active) {
+  /* Components that signal state by colour alone get a system-coloured
+     outline so the state stays readable without colour. */
+  a:focus-visible,
+  button:focus-visible,
+  .select:focus-visible,
+  .data-table__item:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 1px;
+  }
+  /* Disabled states are made explicit in high contrast, where muted
+     colours are typically replaced by system colours. */
+  button:disabled,
+  .select:disabled,
+  .input:disabled,
+  .kebab-trigger:disabled {
+    opacity: 1;
+  }
+}
+
+/* Notifications centre (C6): bell in the top bar + sliding panel. */
+.top-bar__notifications { position: relative; display: inline-flex; }
+.top-bar__notifications-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--spacing-lg); height: var(--spacing-lg); border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--color-foreground); cursor: pointer;
+  position: relative;
+}
+.top-bar__notifications-button svg { width: 1rem; height: 1rem; fill: currentColor; }
+.top-bar__notifications-button:hover { background: var(--color-muted); }
+.top-bar__notifications-badge {
+  position: absolute; top: 0; right: -0.4rem; min-width: 1rem; height: 1rem;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0 .25rem;
+  border-radius: 9999px; background: var(--color-destructive); color: var(--color-on-primary);
+  font-size: .6rem; font-weight: 700;
+}
+.top-bar__notifications-panel {
+  position: absolute; top: calc(100% + var(--spacing-sm)); right: 0; z-index: var(--z-index-popover, 100);
+  width: min(24rem, calc(100vw - 2rem)); max-height: 22rem; overflow: auto;
+  background: var(--color-background); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+}
+.top-bar__notifications-head { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm); padding: var(--spacing-md); border-bottom: 1px solid var(--color-border); }
+.top-bar__notifications-head h3 { margin: 0; font-size: 1rem; }
+.top-bar__notifications-clear, .top-bar__notifications-dismiss {
+  border: 0; background: transparent; color: var(--color-muted-foreground); cursor: pointer; font-size: .75rem;
+}
+.top-bar__notifications-clear:hover { color: var(--color-foreground); }
+.top-bar__notifications-empty { margin: 0; padding: var(--spacing-lg); text-align: center; color: var(--color-muted-foreground); font-size: .875rem; }
+.top-bar__notifications-list { margin: 0; padding: 0; list-style: none; }
+.top-bar__notifications-item { display: flex; align-items: start; gap: var(--spacing-sm); padding: var(--spacing-sm) var(--spacing-md); border-bottom: 1px solid var(--color-border); }
+.top-bar__notifications-item:last-child { border-bottom: 0; }
+.top-bar__notifications-item--dismissed .top-bar__notifications-message { color: var(--color-muted-foreground); }
+.top-bar__notifications-message { flex: 1; min-width: 0; font-size: .875rem; }
+@media (forced-colors: active) {
+  .top-bar__notifications-panel { border: 1px solid CanvasText; }
+  .top-bar__notifications-item--success .top-bar__notifications-message { color: CanvasText; }
+}

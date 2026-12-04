@@ -5,7 +5,7 @@ export default {
   loadError: 'The dashboard summary could not be loaded.',
   emptyTitle: 'Your overview is ready when your first activity arrives',
   emptyDescription:
-    "This is sample data, not your organization's records; the dashboard is not connected yet. Sales, orders, stock and invoice figures will appear here when records are available.",
+    'Sales, orders, stock and invoice figures appear here from your organization’s own records. Add a product, customer or stock balance to see them.',
   loading: {
     overviewLoading: 'Overview loading',
     loading: 'Loading {{title}}',

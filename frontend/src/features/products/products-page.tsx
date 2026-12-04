@@ -7,6 +7,7 @@ import type { ProductSortField, ProductSortOrder, ProductStatusFilter } from '@n
 
 import { PageHeader } from '../../components/shell/page-header';
 import { formatMoneyLocalized } from '../../lib/i18n-format';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import {
   Badge,
   Button,
@@ -23,6 +24,7 @@ import type { Column } from '../../components/ui';
 import { hasPermission, useSession } from '../../services/auth-session';
 import { useCategories, useProducts, useUnits } from './use-products';
 import type { Product } from '../../services/products-client';
+import { ProductImportDialog } from './product-import-dialog';
 
 /**
  * Shows a recorded price with the organization's currency.
@@ -53,13 +55,15 @@ export function ProductsPage() {
   const { t } = useTranslation();
   const canWrite = hasPermission(session, PRODUCT_PERMISSIONS.write);
 
-  const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
+  const [searchInput, setSearch] = useState(() => searchParams.get('search') ?? '');
+  const search = useDebouncedValue(searchInput);
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState<ProductStatusFilter>(PRODUCT_LIST_DEFAULTS.status);
   const [page, setPage] = useState(1);
   const [pageSize] = useState(PRODUCT_LIST_DEFAULTS.pageSize);
   const [sortBy, setSortBy] = useState<ProductSortField>(PRODUCT_LIST_DEFAULTS.sortBy);
   const [sortOrder, setSortOrder] = useState<ProductSortOrder>(PRODUCT_LIST_DEFAULTS.sortOrder);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { data, isPending, isError, error, refetch } = useProducts({
     search: search.trim() || undefined,
@@ -156,6 +160,16 @@ export function ProductsPage() {
       <PageHeader
         title={t('products.list.title')}
         description={t('products.list.description')}
+        secondaryActions={canWrite ? [
+          <Button
+            key="import"
+            variant="secondary"
+            disabled={!categories.data || !units.data}
+            onClick={() => setImportOpen(true)}
+          >
+            {t('products.import.open')}
+          </Button>,
+        ] : undefined}
         primaryAction={
           canWrite ? (
             <Button variant="primary" onClick={() => navigate('/products/new')}>
@@ -171,7 +185,7 @@ export function ProductsPage() {
           id="product-search"
           label={t('products.list.filters.search')}
           placeholder={t('products.list.filters.searchPlaceholder')}
-          value={search}
+          value={searchInput}
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(1);
@@ -257,6 +271,14 @@ export function ProductsPage() {
             ariaLabel={t('products.list.sectionAria')}
           />
         </Card>
+      )}
+      {importOpen && (
+        <ProductImportDialog
+          categories={categories.data ?? []}
+          units={units.data ?? []}
+          onClose={() => setImportOpen(false)}
+          onImported={() => setImportOpen(false)}
+        />
       )}
     </section>
   );

@@ -192,12 +192,7 @@ export async function organizations(): Promise<ApiResult<readonly Organization[]
   });
 }
 
-/**
- * POST /api/v1/auth/switch-organization - switches the session's active
- * membership. The response's `organization.name` is a known backend defect
- * (it currently echoes the organization id), so callers must not trust it:
- * the session store refetches `/auth/me` and `/auth/organizations` afterwards.
- */
+/** POST /api/v1/auth/switch-organization - switches the session's active membership. */
 export async function switchOrganization(
   organizationId: string,
 ): Promise<ApiResult<SwitchOrganizationResult>> {

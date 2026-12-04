@@ -63,6 +63,31 @@ export class AuditService {
     });
   }
 
+  /** Writes a batch of safe projections in the caller's current transaction. */
+  async recordMany(
+    params: readonly {
+      organizationId: string;
+      userId: string;
+      action: string;
+      recordType: string;
+      recordId: string;
+      after: Record<string, unknown>;
+    }[],
+  ): Promise<void> {
+    if (params.length === 0) return;
+    const tx = this.transaction.getClient();
+    await tx.auditLog.createMany({
+      data: params.map((entry) => ({
+        organizationId: entry.organizationId,
+        userId: entry.userId,
+        action: entry.action,
+        recordType: entry.recordType,
+        recordId: entry.recordId,
+        after: entry.after as Prisma.InputJsonValue,
+      })),
+    });
+  }
+
   /**
    * Audit a sign-in failure (FR-030).
    *

@@ -88,8 +88,9 @@ describe('Dashboard analytics (T014)', () => {
     await screen.findAllByText(/100\.00/);
     const links = Array.from(container.querySelectorAll('a[href*="start="]')).map((link) => link.getAttribute('href'));
     expect(links.length).toBeGreaterThan(0);
+    const currentMonthStart = `${new Date().toISOString().slice(0, 7)}-01`;
     for (const href of links) {
-      expect(href).toContain('start=2026-11-01');
+      expect(href).toContain(`start=${currentMonthStart}`);
       expect(href).toMatch(/end=\d{4}-\d{2}-\d{2}/);
     }
   });

@@ -115,7 +115,14 @@ describe('DataTable states (T041, FR-024-FR-026, FR-050)', () => {
         onPageChange={() => {}}
       />,
     );
-    expect(screen.getByText(/Page 2 of 5/i)).toBeInTheDocument();
+    expect(screen.getByText(/of 5/i)).toBeInTheDocument();
+    // The new page-size control is opt-in (B5): with no onPageSizeChange
+    // handler the select is absent, and the "go to page" control is present
+    // with the current page selected.
+    expect(screen.queryByRole('combobox', { name: /rows per page/i })).not.toBeInTheDocument();
+    const pageSelect = screen.getByRole('combobox', { name: /go to page/i });
+    expect(pageSelect).toBeInTheDocument();
+    expect((pageSelect as HTMLSelectElement).value).toBe('2');
     expect(screen.getByText(/50 total/i)).toBeInTheDocument();
   });
 });

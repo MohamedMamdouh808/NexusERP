@@ -36,6 +36,9 @@ describe('Shell keyboard navigation (T066, FR-044, FR-045)', () => {
     await user.tab(); // Command-palette trigger (Ctrl + K also opens it)
     expect(screen.getByRole('button', { name: /Open command palette/i })).toHaveFocus();
 
+    await user.tab(); // Notifications centre in the top bar
+    expect(screen.getByRole('button', { name: /Notifications/i })).toHaveFocus();
+
     await user.tab(); // Org switcher in topbar (two seeded memberships)
     expect(screen.getByRole('button', { name: /Organization:/i })).toHaveFocus();
 

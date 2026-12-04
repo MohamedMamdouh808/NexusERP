@@ -12,7 +12,8 @@ import {
   ConfirmDialog,
   ErrorState,
   Skeleton,
-  Toast,
+  ToastStack,
+  useToasts,
 } from '../../components/ui';
 import { hasPermission, useSession } from '../../services/auth-session';
 import { useContact, useArchiveContact, useRestoreContact } from './use-contacts';
@@ -29,7 +30,7 @@ export function ContactDetailPage() {
   const { data, isPending, isError, error } = useContact(contactId);
   const archiveMutation = useArchiveContact();
   const restoreMutation = useRestoreContact();
-  const [toasts, setToasts] = useState<{ id: string; message: string }[]>([]);
+  const { toasts, push, dismiss } = useToasts();
   const [dialogError, setDialogError] = useState('');
 
   const contact = data;
@@ -77,9 +78,9 @@ export function ContactDetailPage() {
   const undoLatestArchive = () => {
     restoreMutation.mutate(contactId, {
       onSuccess: () => {
-        setToasts((items) => [...items, { id: `restore-contact-${Date.now()}`, message: t('contacts.form.restoredToast', { name: contact.name }) }]);
+        push('success', t('contacts.form.restoredToast', { name: contact.name }));
       },
-      onError: () => setToasts((items) => [...items, { id: `restore-contact-error-${Date.now()}`, message: t('contacts.detail.restoreError') }]),
+      onError: () => push('failure', t('contacts.detail.restoreError')),
     });
   };
 
@@ -88,7 +89,10 @@ export function ContactDetailPage() {
     archiveMutation.mutate(contactId, {
       onSuccess: () => {
         setDialogOpen(false);
-        setToasts((items) => [...items, { id: `archive-contact-${Date.now()}`, message: t('contacts.form.archivedToast', { name: contact.name }) }]);
+        push('success', t('contacts.form.archivedToast', { name: contact.name }), {
+          actionLabel: t('contacts.detail.undo'),
+          onAction: undoLatestArchive,
+        });
       },
       onError: (caught) => {
         setDialogError(caught instanceof Error ? caught.message : t('contacts.detail.archiveError'));
@@ -166,17 +170,7 @@ export function ContactDetailPage() {
         </dl>
       </Card>
 
-      {toasts.map((toast) => (
-        <Toast
-          key={toast.id}
-          id={toast.id}
-          tone={toast.id.includes('error') ? 'failure' : 'success'}
-          message={toast.message}
-          actionLabel={toast.id.startsWith('archive-contact-') ? t('contacts.detail.undo') : undefined}
-          onAction={toast.id.startsWith('archive-contact-') ? undoLatestArchive : undefined}
-          onDismiss={(id) => setToasts((items) => items.filter((item) => item.id !== id))}
-        />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismiss} />
       <ConfirmDialog
         open={dialogOpen}
         onClose={() => {

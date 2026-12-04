@@ -85,6 +85,7 @@ export default {
     },
   },
   detail: {
+    version: 'Document version {{version}}',
     title: 'Sales order',
     sectionAria: 'Sales order detail',
     loading: 'Loading sales order',
@@ -168,6 +169,8 @@ export default {
     customerHelp: 'Only active contacts with the customer role are listed.',
     shippingHelp: 'Active warehouses only. Availability is checked here.',
     unitPriceLabel: 'Unit price',
+    productSearchLabel: 'Find a product',
+    productSearchPlaceholder: 'Search by SKU or name to add to a line',
     quantityHelp: 'Greater than 0, up to 3 decimals.',
     unitPriceHelp: 'Not negative, up to 4 decimals. Defaults to the selling price.',
   },

@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useId, useRef } from 'react';
+import { useId, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Button } from './button';
 import { Icon } from './icon';
+import { useFocusTrap } from './use-focus-trap';
 
 export interface ConfirmDialogProps {
   readonly open: boolean;
@@ -37,12 +38,10 @@ export function ConfirmDialog({
   const titleId = useId();
   const descId = useId();
   const confirmRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (open) {
-      confirmRef.current?.focus();
-    }
-  }, [open]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // The action button receives focus on open, but Tab wraps inside the dialog
+  // exactly as it does in every other modal.
+  const trapFocus = useFocusTrap(dialogRef, open, confirmRef);
 
   if (!open) return null;
 
@@ -50,12 +49,15 @@ export function ConfirmDialog({
     if (event.key === 'Escape' && !loading) {
       event.preventDefault();
       onClose();
+      return;
     }
+    trapFocus(event);
   }
 
   return (
     <div className="dialog-backdrop" onKeyDown={handleKeyDown}>
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}

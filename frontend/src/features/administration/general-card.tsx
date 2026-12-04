@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -59,7 +59,7 @@ export function GeneralCard({ onToast }: { onToast: (message: string) => void })
     defaultValues: { name: '', currencyCode: DEFAULT_CURRENCY, defaultPaymentTermsDays: 30, version: 1 },
   });
 
-  function apply(data: OrganizationSettings) {
+  const apply = useCallback((data: OrganizationSettings) => {
     reset({
       name: data.name,
       currencyCode: data.currencyCode,
@@ -67,11 +67,11 @@ export function GeneralCard({ onToast }: { onToast: (message: string) => void })
       version: data.version,
     });
     setStale(false);
-  }
+  }, [reset]);
 
   useEffect(() => {
     if (settings.data) apply(settings.data);
-  }, [settings.data]);
+  }, [settings.data, apply]);
 
   const onSubmit = handleSubmit((values) => {
     const parsed = schema.safeParse(values);

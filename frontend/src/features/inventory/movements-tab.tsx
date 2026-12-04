@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { Badge, Card, DataTable, EmptyState, ErrorState, Input, Select, Skeleton } from '../../components/ui';
 import type { Column } from '../../components/ui';
 import { formatQuantity } from '../../lib/quantity';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { useMovements, useWarehouses } from './use-inventory';
 import type { MovementType, StockMovementRow } from './use-inventory';
 
@@ -41,7 +42,8 @@ interface MovementRow extends StockMovementRow {
 
 export function MovementsTab() {
   const { t } = useTranslation();
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearch] = useState('');
+  const search = useDebouncedValue(searchInput);
   const [warehouseId, setWarehouseId] = useState<string>('');
   const [type, setType] = useState<string>('');
   const [startDate, setStartDate] = useState('');
@@ -166,7 +168,7 @@ export function MovementsTab() {
               id="movement-search"
               label={t('inventory.movements.toolbar.productSearch')}
               placeholder={t('inventory.movements.toolbar.productSearchPlaceholder')}
-              value={search}
+              value={searchInput}
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);

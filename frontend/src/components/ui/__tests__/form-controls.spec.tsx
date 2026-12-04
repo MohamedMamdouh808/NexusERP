@@ -64,6 +64,7 @@ describe('Form controls states (T039, FR-021, FR-050)', () => {
       const select = screen.getByRole('combobox', { name: 'Fruit' });
       expect(select).toBeInTheDocument();
       expect(screen.getByText('Choose a fruit')).toBeInTheDocument();
+      expect(select).toHaveValue('');
     });
 
     it('renders selected value state', () => {

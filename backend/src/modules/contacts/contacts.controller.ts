@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -16,6 +17,8 @@ import { CreateContactDto } from './dto/create-contact.dto';
 import { UpdateContactDto } from './dto/update-contact.dto';
 import { ListContactsDto } from './dto/list-contacts.dto';
 import { ContactResponseDto } from './dto/contact-response.dto';
+import { importContactsSchema, type ImportContactsDto } from './dto/import-contacts.dto';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation-pipe';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { requireOrganizationId, requireUserId } from '../../common/logging/request-context';
 
@@ -43,6 +46,21 @@ export class ContactsController {
   @ApiResponse({ status: 403, description: 'Forbidden (requires contacts.read)' })
   async list(@Query() query: ListContactsDto) {
     return this.contactsService.list(requireOrganizationId(), query);
+  }
+
+  @Post('import')
+  @RequirePermission('contacts.write')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Import up to 100 contacts atomically from a validated CSV' })
+  @ApiResponse({ status: 201, description: 'Imported contacts' })
+  @ApiResponse({ status: 400, description: 'Invalid rows or missing idempotency key' })
+  @ApiResponse({ status: 403, description: 'Forbidden (requires contacts.write)' })
+  @ApiResponse({ status: 409, description: 'An email already exists' })
+  async importContacts(
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body(new ZodValidationPipe(importContactsSchema)) rows: ImportContactsDto,
+  ) {
+    return this.contactsService.importMany(requireOrganizationId(), requireUserId(), idempotencyKey ?? '', rows);
   }
 
   @Get(':id')

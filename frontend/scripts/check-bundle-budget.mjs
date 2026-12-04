@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global console, process */
 /**
  * Per-route JavaScript bundle budget (Feature 019, FR-015 / contracts/budgets.md).
  *
@@ -32,6 +33,8 @@ export const BUNDLE_BUDGETS_KB = Object.freeze({
   perChunk: 1_800,
   /** Named route chunks, matched as a substring of the emitted file name. */
   routes: Object.freeze({
+    /** The shared charting library is deferred, but must stay bounded. */
+    chart: 450,
     reports: 900,
     dashboard: 650,
     overview: 650,
@@ -85,7 +88,7 @@ export function evaluateBundleBudgets(files, budgets = BUNDLE_BUDGETS_KB) {
     }
 
     for (const [route, budgetKb] of Object.entries(budgets.routes)) {
-      if (file.name.includes(route) && file.bytes > budgetKb * 1024) {
+      if (file.name.toLowerCase().includes(route.toLowerCase()) && file.bytes > budgetKb * 1024) {
         violations.push({
           scope: `route:${route}`,
           chunk: file.name,

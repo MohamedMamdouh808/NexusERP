@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { PAYMENT_PERMISSIONS } from '@nexuserp/shared';
 import { PageHeader } from '../../components/shell/page-header';
-import { Badge, Button, Card, Dialog, ErrorState, Skeleton, Textarea, Toast } from '../../components/ui';
-import type { ToastTone } from '../../components/ui';
+import { Badge, Button, Card, Dialog, ErrorState, Skeleton, Textarea, ToastStack, useToasts } from '../../components/ui';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
 import { hasPermission, useSession } from '../../services/auth-session';
 import type { PaymentMethod } from '../../services/catalog-service';
@@ -34,7 +33,7 @@ export function PaymentDetailPage() {
   // An attempt whose outcome never reached us keeps its key: reopening resumes
   // the same attempt rather than risking a second reversal attempt.
   const outcomeUnknown = useRef(false);
-  const [toasts, setToasts] = useState<{ id: string; tone: ToastTone; message: string }[]>([]);
+  const { toasts, push, dismiss } = useToasts();
   const noticeConsumed = useRef(false);
   const methodLabel = (method: PaymentMethod) =>
     method === 'CASH'
@@ -51,16 +50,9 @@ export function PaymentDetailPage() {
       return;
     }
     noticeConsumed.current = true;
-    setToasts((items) => [
-      ...items,
-      {
-        id: `payment-created-${Date.now()}`,
-        tone: 'success',
-        message: String((state as { notice: unknown }).notice),
-      },
-    ]);
+    push('success', String((state as { notice: unknown }).notice));
     navigate(location.pathname, { replace: true });
-  }, [location.state, location.pathname, navigate]);
+  }, [location.state, location.pathname, navigate, push]);
 
   function openReverse() {
     if (!canReverse) return;
@@ -92,7 +84,7 @@ export function PaymentDetailPage() {
   const payment = query.data;
   const statusLabel = t(`invoicing.status.${payment.status}`);
   function toast(message: string) {
-    setToasts((items) => [...items, { id: `payment-toast-${Date.now()}`, tone: 'success', message }]);
+    push('success', message);
   }
   function reverseFailed(failure: unknown) {
     outcomeUnknown.current = isUnknownOutcome(failure);
@@ -217,15 +209,7 @@ export function PaymentDetailPage() {
           error={error}
         />
       </Dialog>
-      {toasts.map((item) => (
-        <Toast
-          key={item.id}
-          id={item.id}
-          tone={item.tone}
-          message={item.message}
-          onDismiss={() => setToasts((items) => items.filter((value) => value.id !== item.id))}
-        />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismiss} />
     </section>
   );
 }

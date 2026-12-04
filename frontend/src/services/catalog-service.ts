@@ -813,6 +813,20 @@ export interface SalesOrderPage {
   readonly pageSize: number;
 }
 
+/**
+ * A SHIPPED order that carries no non-void invoice yet.
+ *
+ * The service answers this set with one query, so the Create Invoice dialog
+ * does not have to page through the invoice history to work it out.
+ */
+export interface InvoicableOrder {
+  readonly orderId: string;
+  readonly orderNumber: string;
+  readonly customerId: string;
+  readonly customerName: string;
+  readonly total: DecimalString;
+}
+
 /** A line as the caller submits it: product, quantity and unit price. */
 export interface SalesOrderLineInput {
   readonly productId: string;

@@ -85,6 +85,7 @@ const sales = {
     },
   },
   detail: {
+    version: 'إصدار المستند {{version}}',
     title: 'أمر بيع',
     sectionAria: 'تفاصيل أمر البيع',
     loading: 'جارٍ تحميل أمر البيع',
@@ -168,6 +169,8 @@ const sales = {
     customerHelp: 'تُدرج فقط جهات الاتصال النشطة بدور العميل.',
     shippingHelp: 'المستودعات النشطة فقط. يُتحقق من التوفر هنا.',
     unitPriceLabel: 'سعر الوحدة',
+    productSearchLabel: 'ابحث عن منتج',
+    productSearchPlaceholder: 'ابحث بالرمز أو الاسم لإضافته إلى سطر',
     quantityHelp: 'أكبر من 0، حتى 3 منازل عشرية.',
     unitPriceHelp: 'غير سالب، حتى 4 منازل عشرية. القيمة الافتراضية هي سعر البيع.',
   },

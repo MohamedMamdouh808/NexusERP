@@ -125,6 +125,21 @@ function stubInvoicingApi(): StubLog {
         overdue: '250.00',
       });
     }
+    if (url.startsWith('/api/v1/sales-orders/invoicable')) {
+      // A4: the server filters; the page never pages orders in the browser.
+      const hasNonVoidInvoice = INVOICE_ROWS[0].orderId;
+      return jsonResponse(
+        SHIPPED_ORDERS
+          .filter((order) => order.status === 'SHIPPED' && order.id !== hasNonVoidInvoice)
+          .map((order) => ({
+            orderId: order.id,
+            orderNumber: order.number,
+            customerId: order.customerId,
+            customerName: order.customerName,
+            total: order.total,
+          })),
+      );
+    }
     if (url.startsWith('/api/v1/sales-orders')) {
       return jsonResponse({ items: SHIPPED_ORDERS, total: SHIPPED_ORDERS.length });
     }

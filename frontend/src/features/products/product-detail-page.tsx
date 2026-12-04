@@ -11,7 +11,8 @@ import {
   ConfirmDialog,
   ErrorState,
   Skeleton,
-  Toast,
+  ToastStack,
+  useToasts,
 } from '../../components/ui';
 import { hasPermission, useSession } from '../../services/auth-session';
 import { useArchiveProduct, useProduct, useRestoreProduct } from './use-products';
@@ -47,7 +48,7 @@ export function ProductDetailPage() {
   const restoreProduct = useRestoreProduct();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogError, setDialogError] = useState('');
-  const [toast, setToast] = useState<string | null>(null);
+  const { toasts, push, dismiss } = useToasts();
 
   // An archived product can still hold stock. This page offers the write-off
   // entry point: when the archived-with-stock selection still names this
@@ -107,7 +108,7 @@ export function ProductDetailPage() {
     archiveProduct.mutate(productId, {
       onSuccess: () => {
         setDialogOpen(false);
-        setToast(t('products.detail.archiveToast', { name: data!.name }));
+        push('success', t('products.detail.archiveToast', { name: data!.name }));
       },
       onError: (caught) => {
         setDialogError(
@@ -122,7 +123,7 @@ export function ProductDetailPage() {
     restoreProduct.mutate(productId, {
       onSuccess: () => {
         setDialogOpen(false);
-        setToast(t('products.detail.restoreToast', { name: data!.name }));
+        push('success', t('products.detail.restoreToast', { name: data!.name }));
       },
       onError: (caught) => {
         setDialogError(
@@ -189,14 +190,7 @@ export function ProductDetailPage() {
         </dl>
       </Card>
 
-      {toast !== null && (
-        <Toast
-          id={`product-toast-${productId}`}
-          tone="success"
-          message={toast}
-          onDismiss={() => setToast(null)}
-        />
-      )}
+      <ToastStack toasts={toasts} onDismiss={dismiss} />
 
       <ConfirmDialog
         open={dialogOpen}

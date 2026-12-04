@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 
 import { PageHeader } from '../../components/shell/page-header';
-import { Toast, type ToastTone } from '../../components/ui';
+import { ToastStack, useToasts } from '../../components/ui';
+import type { ToastTone } from '../../components/ui';
 import { GeneralCard } from './general-card';
 import { ModulesCard } from './modules-card';
 
@@ -17,7 +17,7 @@ import { ModulesCard } from './modules-card';
 export function OrganizationPage() {
   const { t } = useTranslation();
   const location = useLocation();
-  const [toasts, setToasts] = useState<{ id: string; tone: ToastTone; message: string }[]>([]);
+  const { toasts, push, dismiss } = useToasts();
 
   const notice =
     location.state && typeof location.state === 'object' && 'notice' in location.state
@@ -25,7 +25,7 @@ export function OrganizationPage() {
       : '';
 
   function toast(message: string, tone: ToastTone = 'success') {
-    setToasts((items) => [...items, { id: `settings-${Date.now()}-${items.length}`, tone, message }]);
+    push(tone, message);
   }
 
   return (
@@ -34,15 +34,7 @@ export function OrganizationPage() {
       {notice && <p className="settings-notice" role="status">{notice}</p>}
       <GeneralCard onToast={toast} />
       <ModulesCard onToast={toast} />
-      {toasts.map((item) => (
-        <Toast
-          key={item.id}
-          id={item.id}
-          tone={item.tone}
-          message={item.message}
-          onDismiss={() => setToasts((items) => items.filter((t) => t.id !== item.id))}
-        />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismiss} />
     </section>
   );
 }

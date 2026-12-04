@@ -13,6 +13,7 @@ import {
 } from '../../components/ui';
 import type { Column } from '../../components/ui';
 import { compactQuantity } from '../../lib/quantity';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { useGoodsReceipts } from './use-purchasing';
 import type { GoodsReceiptSortField } from '../../services/catalog-service';
 
@@ -36,7 +37,8 @@ type ReceiptRow = {
 export function ReceiptsTab() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearch] = useState('');
+  const search = useDebouncedValue(searchInput);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
@@ -145,7 +147,7 @@ export function ReceiptsTab() {
         id="receipt-search"
         label={t('purchasing.receipts.filters.search')}
         placeholder={t('purchasing.receipts.filters.searchPlaceholder')}
-        value={search}
+        value={searchInput}
         onChange={(event) => {
           setSearch(event.target.value);
           setPage(1);

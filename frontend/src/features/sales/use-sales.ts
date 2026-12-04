@@ -45,8 +45,8 @@ function toError(failure: {
 export function useSalesOrders(query: SalesOrderQuery) {
   return useQuery({
     queryKey: ['salesOrders', query],
-    queryFn: async () => {
-      const result = await listSalesOrders(query);
+    queryFn: async ({ signal }) => {
+      const result = await listSalesOrders(query, signal);
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
@@ -67,8 +67,8 @@ export function useSalesOrder(id: string) {
 export function useShipments(query: ShipmentQuery) {
   return useQuery({
     queryKey: ['shipments', query],
-    queryFn: async () => {
-      const result = await listShipments(query);
+    queryFn: async ({ signal }) => {
+      const result = await listShipments(query, signal);
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },

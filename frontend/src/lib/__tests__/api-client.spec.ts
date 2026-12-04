@@ -81,6 +81,24 @@ describe('requestJson (T049)', () => {
     expect(result.failure.retryAfterSeconds).toBe(null);
   });
 
+  it('treats a 5xx with no body and no request identifier as an unreachable service', async () => {
+    // Vite's dev proxy answers 500 with an empty body when the API is not
+    // running. That is not an application failure with a reference id to quote;
+    // it is the service being absent, and the screen must say so.
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 500 }));
+
+    const result = await requestJson('/api/v1/health', {}, fetchImpl as never);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error('expected a failure');
+    expect(result.failure.code).toBe('SERVICE_UNAVAILABLE');
+    expect(result.failure.status).toBe(0);
+    expect(result.failure.requestId).toBe('unavailable');
+    expect(result.failure.message).toBe(
+      'The service could not be reached. Check that it is running.',
+    );
+  });
+
   it('turns an unreachable service into the same failure shape instead of throwing', async () => {
     const fetchImpl = vi.fn(async () => {
       throw new TypeError('Failed to fetch');

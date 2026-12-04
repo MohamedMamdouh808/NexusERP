@@ -55,8 +55,9 @@ export class TransactionService {
       // A transaction that runs longer than this is a bug, not a slow request; failing
       // is better than holding locks against concurrent stock mutations. Role-template
       // provisioning (68 permission links) against a remote database can take a few
-      // seconds, so the budget is generous.
-      timeout: 30_000,
+      // seconds, so the budget is generous. Report queries can be slower still, so the
+      // budget must comfortably exceed the heaviest report.
+      timeout: 60_000,
       maxWait: 10_000,
     });
   }

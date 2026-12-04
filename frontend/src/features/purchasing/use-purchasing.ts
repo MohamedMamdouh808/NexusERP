@@ -57,8 +57,8 @@ function toError(failure: {
 export function usePurchaseOrders(query: PurchaseOrderQuery) {
   return useQuery({
     queryKey: ['purchaseOrders', query],
-    queryFn: async () => {
-      const result = await purchasingClient.listPurchaseOrders(query);
+    queryFn: async ({ signal }) => {
+      const result = await purchasingClient.listPurchaseOrders(query, signal);
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
@@ -81,8 +81,8 @@ export function usePurchaseOrder(id: string) {
 export function useGoodsReceipts(query: GoodsReceiptQuery, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['goodsReceipts', query],
-    queryFn: async () => {
-      const result = await purchasingClient.listGoodsReceipts(query);
+    queryFn: async ({ signal }) => {
+      const result = await purchasingClient.listGoodsReceipts(query, signal);
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },

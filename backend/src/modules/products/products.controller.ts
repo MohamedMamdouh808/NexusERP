@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -22,6 +23,7 @@ import { listProductsSchema, type ListProductsDto } from './dto/list-products.dt
 import { createCategorySchema, type CreateCategoryDto } from './dto/create-category.dto';
 import { createUnitSchema, type CreateUnitDto } from './dto/create-unit.dto';
 import { ProductResponseDto } from './dto/product-response.dto';
+import { importProductsSchema, type ImportProductsDto } from './dto/import-products.dto';
 
 /**
  * The product catalogue endpoints.
@@ -42,6 +44,21 @@ export class ProductsController {
   @ApiResponse({ status: 403, description: 'Forbidden (requires products.read)' })
   async list(@Query(new ZodValidationPipe(listProductsSchema, 'query')) query: ListProductsDto) {
     return this.service.list(requireOrganizationId(), query);
+  }
+
+  @Post('import')
+  @HttpCode(HttpStatus.CREATED)
+  @RequirePermission('products.write')
+  @ApiOperation({ summary: 'Import up to 100 products atomically from a validated CSV' })
+  @ApiResponse({ status: 201, description: 'Imported products' })
+  @ApiResponse({ status: 400, description: 'Invalid rows, references, or missing idempotency key' })
+  @ApiResponse({ status: 403, description: 'Forbidden (requires products.write)' })
+  @ApiResponse({ status: 409, description: 'A SKU already exists' })
+  async importProducts(
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body(new ZodValidationPipe(importProductsSchema)) rows: ImportProductsDto,
+  ) {
+    return this.service.importMany(requireOrganizationId(), requireUserId(), idempotencyKey ?? '', rows);
   }
 
   @Get(':id')

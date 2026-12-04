@@ -77,8 +77,8 @@ export function buildQuery(params: ListContactsParams): string {
   return s ? `?${s}` : '';
 }
 
-export async function listContacts(params: ListContactsParams = {}): Promise<ApiResult<ContactListResponse>> {
-  return requestJson<ContactListResponse>(`${API_BASE}/contacts${buildQuery(params)}`, { method: 'GET' });
+export async function listContacts(params: ListContactsParams = {}, signal?: AbortSignal): Promise<ApiResult<ContactListResponse>> {
+  return requestJson<ContactListResponse>(`${API_BASE}/contacts${buildQuery(params)}`, { method: 'GET', signal });
 }
 
 export async function getContact(id: string): Promise<ApiResult<Contact>> {
@@ -102,6 +102,20 @@ export async function createContact(input: CreateContactInput): Promise<ApiResul
       postalCode: input.postalCode ?? undefined,
       country: input.country ?? undefined,
     }),
+  });
+}
+
+export async function importContacts(
+  rows: readonly CreateContactInput[],
+  idempotencyKey: string,
+): Promise<ApiResult<readonly Contact[]>> {
+  return requestJson<readonly Contact[]>(`${API_BASE}/contacts/import`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(rows),
   });
 }
 

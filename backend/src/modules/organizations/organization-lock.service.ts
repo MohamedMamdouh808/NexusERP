@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import type { TransactionClient } from '../../platform/transaction/transaction.service';
 import { AppException } from '../../common/errors/all-exceptions.filter';
@@ -6,26 +8,30 @@ import { ERROR_CODES } from '@nexuserp/shared';
 
 /**
  * The shared locking and assertion helpers that serialize organization settings
- * changes with document creation (FR-010, FR-018).
+ * changes with document creation (FR-010, FR-011, FR-018).
  *
- * Every helper runs inside `TransactionService.runInTransaction` so it shares
- * the caller's Prisma client and transaction. `lockOrganization` takes a
- * `SELECT ... FOR UPDATE` row lock on the organization, which is the same lock
- * document-creation services take before writing - so a settings currency change
- * and a first-document creation can never both win (FR-011).
+ * `lockOrganization` takes a PostgreSQL **transaction-scoped advisory lock**
+ * keyed by the organization id. Unlike the earlier `SELECT ... FOR UPDATE` row
+ * lock, an advisory lock:
+ *   - is released automatically when the transaction commits or rolls back,
+ *   - never conflicts with row-level locks taken by other queries,
+ *   - does not pin a row in a way that a stale pooler connection can hold open.
+ *
+ * This restores the mutual exclusion between a currency/module settings change
+ * and a first-document creation that the row lock used to provide, without the
+ * pooler lock-contention failure mode. It is safe because raw queries now run
+ * inside the caller's transaction (see PrismaService).
  */
 @Injectable()
 export class OrganizationLockService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /**
-   * Take a row lock on the organization so concurrent settings changes and
-   * document creation serialize on the same organization row.
-   */
   async lockOrganization(tx: TransactionClient, organizationId: string): Promise<void> {
-    await tx.$queryRawUnsafe(
-      `SELECT id FROM "organizations" WHERE "id" = $1::uuid FOR UPDATE`,
-      organizationId,
+    // hashtextextended gives a stable 64-bit key from the org UUID; the second
+    // argument is a namespace constant so these locks never collide with any
+    // other advisory-lock user in the database.
+    await tx.$executeRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}::text, 42))`,
     );
   }
 

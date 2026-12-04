@@ -56,6 +56,8 @@ export type StockBalanceStatusFilter = 'archivedWithStock';
 export interface ListStockBalancesParams {
   readonly search?: string;
   readonly warehouseId?: string;
+  /** Restrict to one product (trusted availability notes in order forms). */
+  readonly productId?: string;
   /** The product-level low-stock selection. */
   readonly lowStockOnly?: boolean;
   readonly status?: StockBalanceStatusFilter;
@@ -240,10 +242,12 @@ export async function reactivateWarehouse(input: WarehouseStateInput): Promise<A
 
 export async function listStockBalances(
   params: ListStockBalancesParams = {},
+  signal?: AbortSignal,
 ): Promise<ApiResult<StockBalanceListResponse>> {
   const query = buildQuery({
     search: params.search,
     warehouseId: params.warehouseId,
+    productId: params.productId,
     lowStockOnly: params.lowStockOnly === undefined ? undefined : String(params.lowStockOnly),
     status: params.status,
     page: params.page,
@@ -253,6 +257,7 @@ export async function listStockBalances(
   });
   return requestJson<StockBalanceListResponse>(`${API_BASE}/inventory/stock-balances${query}`, {
     method: 'GET',
+    signal,
   });
 }
 
@@ -260,6 +265,7 @@ export async function listStockBalances(
 
 export async function listStockMovements(
   params: ListStockMovementsParams = {},
+  signal?: AbortSignal,
 ): Promise<ApiResult<StockMovementListResponse>> {
   const query = buildQuery({
     search: params.search,
@@ -275,6 +281,7 @@ export async function listStockMovements(
   });
   return requestJson<StockMovementListResponse>(`${API_BASE}/inventory/stock-movements${query}`, {
     method: 'GET',
+    signal,
   });
 }
 

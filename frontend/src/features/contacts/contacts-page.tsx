@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CONTACT_PERMISSIONS, type ContactSortField, type ContactSortOrder } from '@nexuserp/shared';
 
 import { PageHeader } from '../../components/shell/page-header';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import {
   Badge,
   Button,
@@ -21,6 +22,7 @@ import type { Column } from '../../components/ui';
 import { hasPermission, useSession } from '../../services/auth-session';
 import { useContacts } from './use-contacts';
 import type { Contact } from '../../services/contacts-client';
+import { ContactImportDialog } from './contact-import-dialog';
 
 function roleLabel(contact: Contact, t: (key: string) => string): string {
   if (contact.isCustomer && contact.isSupplier) return t('contacts.list.filters.roleCustomerAndSupplier');
@@ -33,7 +35,9 @@ export function ContactsPage() {
   const session = useSession();
   const { t } = useTranslation();
   const canWrite = hasPermission(session, CONTACT_PERMISSIONS.write);
-  const [search, setSearch] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
+  const [searchInput, setSearch] = useState('');
+  const search = useDebouncedValue(searchInput);
   const [role, setRole] = useState<string>('all');
   const [status, setStatus] = useState<string>('active');
   const [page, setPage] = useState(1);
@@ -135,6 +139,11 @@ export function ContactsPage() {
       <PageHeader
         title={t('contacts.list.pageTitle')}
         description={t('contacts.list.description')}
+        secondaryActions={canWrite ? [
+          <Button key="import" variant="secondary" onClick={() => setImportOpen(true)}>
+            {t('contacts.import.open')}
+          </Button>,
+        ] : undefined}
         primaryAction={
           canWrite ? (
             <Button variant="primary" onClick={() => navigate('/contacts/new')}>
@@ -151,7 +160,7 @@ export function ContactsPage() {
           id="contact-search"
           label={t('contacts.list.filters.search')}
           placeholder={t('contacts.list.filters.searchPlaceholder')}
-          value={search}
+          value={searchInput}
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(1);
@@ -222,6 +231,12 @@ export function ContactsPage() {
             ariaLabel={t('contacts.list.sectionAria')}
           />
         </Card>
+      )}
+      {importOpen && (
+        <ContactImportDialog
+          onClose={() => setImportOpen(false)}
+          onImported={() => setImportOpen(false)}
+        />
       )}
     </section>
   );

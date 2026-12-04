@@ -41,8 +41,7 @@ export interface ApiFailure {
 }
 
 export type ApiResult<T> =
-  | { readonly ok: true; readonly data: T }
-  | { readonly ok: false; readonly failure: ApiFailure };
+  { readonly ok: true; readonly data: T } | { readonly ok: false; readonly failure: ApiFailure };
 
 /**
  * Supplies the CSRF token to attach to state-changing requests, or null when
@@ -93,7 +92,8 @@ export function isRateLimited(failure: Pick<ApiFailure, 'status' | 'code'>): boo
  * "wait 0 seconds", which is worse than having no header at all - the client would
  * retry immediately into a limit that is still in force.
  */
-const HTTP_DATE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+const HTTP_DATE =
+  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
 
 /**
  * Reads `Retry-After` in both forms the specification allows: a number of
@@ -139,6 +139,23 @@ function fallbackFailure(status: number, requestId: string): ApiFailure {
 }
 
 /**
+ * The failure shape for a service that never answered: the fetch itself threw,
+ * or an intermediary answered 5xx with no application envelope and no request
+ * identifier. Both mean the same thing to the person reading the screen - the
+ * API is not reachable - and neither has a reference id that could be quoted.
+ */
+function unreachableFailure(retryAfterSeconds: number | null = null): ApiFailure {
+  return {
+    code: ERROR_CODES.SERVICE_UNAVAILABLE,
+    message: 'The service could not be reached. Check that it is running.',
+    details: [],
+    requestId: 'unavailable',
+    status: 0,
+    retryAfterSeconds,
+  };
+}
+
+/**
  * Performs a request and returns a discriminated result. Never throws for an HTTP
  * failure; a thrown exception is reserved for a transport failure the caller
  * cannot act on, and is converted here into the same failure shape so callers
@@ -173,18 +190,11 @@ export async function requestJson<T>(
       // answers are live or they are nothing.
       cache: 'no-store',
     });
-  } catch {
-    return {
-      ok: false,
-      failure: {
-        code: ERROR_CODES.SERVICE_UNAVAILABLE,
-        message: 'The service could not be reached. Check that it is running.',
-        details: [],
-        requestId: 'unavailable',
-        status: 0,
-        retryAfterSeconds: null,
-      },
-    };
+  } catch (error) {
+    // Let TanStack Query observe cancellation instead of turning it into a
+    // normal network failure state when a route unmounts or a key changes.
+    if (init.signal?.aborted) throw error;
+    return { ok: false, failure: unreachableFailure() };
   }
 
   const headerRequestId = response.headers.get('x-request-id');
@@ -222,10 +232,24 @@ export async function requestJson<T>(
   // A failure body is contractually the envelope. If it is not - a proxy error
   // page, a truncated response - fall back rather than trusting the shape.
   let envelope: Partial<ErrorEnvelopeSchema> = {};
+  let bodyRead = false;
   try {
     envelope = (await response.json()) as Partial<ErrorEnvelopeSchema>;
+    bodyRead = true;
   } catch {
     envelope = {};
+  }
+
+  // A 5xx that carries neither the service's envelope nor its request
+  // identifier did not come from the application. A dev proxy or a gateway
+  // answers 500 with an empty body when the upstream is down; reporting that
+  // as an unreadable internal error hides the actionable fact behind a
+  // reference id that does not exist.
+  if (!bodyRead && response.status >= 500 && headerRequestId === null) {
+    return {
+      ok: false,
+      failure: unreachableFailure(parseRetryAfter(response.headers.get('retry-after'))),
+    };
   }
 
   const requestId =

@@ -1,12 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
@@ -51,11 +49,15 @@ function formatCompactValue(value: string, language: string): string {
   return new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(number);
 }
 
-/** The series the chart draws: evenly spread when there are too many buckets. */
+/** The series the chart draws: evenly spread when there are too many buckets.
+ *  The final bucket is always kept when data is spread, so the most recent
+ *  point is never dropped off the axis. */
 function seriesTicks(buckets: readonly OverTimeLike[], max: number): readonly OverTimeLike[] {
   if (buckets.length <= max) return buckets;
   const step = Math.ceil(buckets.length / max);
   const picked = buckets.filter((_, index) => index % step === 0).slice(0, max);
+  const last = buckets[buckets.length - 1];
+  if (last !== undefined && !picked.includes(last)) picked.push(last);
   return picked.length > 0 ? picked : buckets.slice(-max);
 }
 
@@ -75,10 +77,10 @@ function movingAverages(values: readonly string[]): number[] {
 }
 
 /** The source each segment reads: three distinct server streams. */
-async function segmentQuery(segment: Segment, start: string, end: string): Promise<OverTimeResponse> {
-  if (segment === 'sales') return getSalesOverTime(start, end);
-  if (segment === 'orders') return getPurchasesOverTime(start, end);
-  return getPaymentsReceivedOverTime(start, end);
+async function segmentQuery(segment: Segment, start: string, end: string, signal: AbortSignal): Promise<OverTimeResponse> {
+  if (segment === 'sales') return getSalesOverTime(start, end, signal);
+  if (segment === 'orders') return getPurchasesOverTime(start, end, signal);
+  return getPaymentsReceivedOverTime(start, end, signal);
 }
 
 export function SalesOverviewCard({ range }: { readonly range: DateRange }) {
@@ -89,18 +91,40 @@ export function SalesOverviewCard({ range }: { readonly range: DateRange }) {
 
   const query = useQuery({
     queryKey: ['reports', 'sales-overview', segment, range.start, range.end],
-    queryFn: () => segmentQuery(segment, range.start, range.end),
+    queryFn: ({ signal }) => segmentQuery(segment, range.start, range.end, signal),
   });
 
   const buckets = query.data?.buckets ?? [];
   const series = seriesTicks(buckets, MAX_CHART_TICKS);
-  const empty = series.length === 0 || allZero(series);
+  // The emptiness test runs on the full series, not on the tick subset: the
+  // spread of buckets (6 of ~24) can land on zeros while real data lives in
+  // the buckets the chart shows, and then the card claims there is no data
+  // even though it is drawing zeros for the span the user sees.
+  const empty = buckets.length === 0 || allZero(buckets);
   const trend = movingAverages(series.map((bucket) => bucket.value));
   const chartRows = series.map((bucket, index) => ({
     label: formatBucketLabel(String(bucket.label), language),
-    value: bucket.value,
+    // Recharts v3 computes its Y domain from these values; strings collapse
+    // the axis to zero height, so pass numbers.
+    value: Number(bucket.value) || 0,
     trend: trend[index],
   }));
+
+  // Recharts v3's LineChart gets an explicit size: the canvas is measured on
+  // mount, but a zero-width measurement can stick in some layouts, so a
+  // fallback width is used until the observer reports a real size.
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const canvas = document.querySelector('.chart-frame__canvas');
+    if (!canvas) return;
+    const update = () => setWidth(Math.round(canvas.getBoundingClientRect().width));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
+
+  const chartWidth = width > 0 ? width : 700;
 
   const segmentSwitch = (
     <SalesOverviewSegments segment={segment} setSegment={setSegment} />
@@ -137,17 +161,20 @@ export function SalesOverviewCard({ range }: { readonly range: DateRange }) {
       focusValues={chartRows.map((row) => ({ label: row.label, value: formatMoneyLocalized(String(row.value), currency, 2) }))}
       focusValuesLabel={t('reports.page.focusValuesLabel')}
     >
-      <ResponsiveContainer width="100%" height={220}>
-        <LineChart data={chartRows}>
+      {/*
+       * Recharts v3 measures its container with a ResizeObserver that can
+       * observe a 0-width container in this layout and never fire again, so
+       * the chart size is also read from the canvas itself; LineChart takes
+       * numeric width/height props.
+       */}
+      <LineChart key={segment} width={chartWidth} height={220} data={chartRows}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis dataKey="label" />
           <YAxis width={56} tickFormatter={(value) => formatCompactValue(String(value), language)} />
           <Tooltip />
-          <Legend verticalAlign="bottom" />
           <Line type="monotone" dataKey="value" name={t(`reports.page.segments.${segment}`)} stroke="var(--color-chart-1)" />
           <Line type="monotone" dataKey="trend" name={t('reports.page.salesOverviewTrend')} stroke="var(--color-chart-5)" strokeDasharray="4 4" dot={false} />
         </LineChart>
-      </ResponsiveContainer>
     </ChartFrame>
   );
 }

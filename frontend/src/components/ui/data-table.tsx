@@ -22,6 +22,12 @@ export interface DataTableProps<T> {
   readonly sortDirection?: 'asc' | 'desc';
   readonly onSortChange?: (column: string, direction: 'asc' | 'desc') => void;
   readonly onPageChange?: (page: number) => void;
+  /**
+   * When provided, the pager offers a rows-per-page choice. Callers that keep a
+   * fixed page size simply omit it and the control stays out of the way.
+   */
+  readonly onPageSizeChange?: (pageSize: number) => void;
+  readonly pageSizeOptions?: readonly number[];
   readonly emptyMessage?: string;
   readonly className?: string;
   /** An accessible name for the table (WCAG 2.1 AA: the table needs a name). */
@@ -45,6 +51,8 @@ export function DataTable<T extends object = Record<string, unknown>>({
   sortDirection,
   onSortChange,
   onPageChange,
+  onPageSizeChange,
+  pageSizeOptions = [10, 25, 50, 100],
   emptyMessage,
   className,
   ariaLabel,
@@ -136,13 +144,50 @@ export function DataTable<T extends object = Record<string, unknown>>({
       </div>
       <div className="data-table__pager">
         <span>{totalLabel ?? t('ui.table.totalRecords', { count: total })}</span>
-        <div style={{ display: 'flex', gap: 'var(--spacing-sm)', alignItems: 'center' }}>
-          <span>
-            {t('ui.table.pageOf', { page, totalPages })}
-          </span>
+        <div className="data-table__pager-controls" role="group" aria-label={t('ui.table.pagination')} style={{ display: 'flex', gap: 'var(--spacing-sm)', alignItems: 'center' }}>
+          {onPageSizeChange && (
+            <label className="data-table__page-size" style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-xs, .25rem)' }}>
+              <span>{t('ui.table.rowsPerPage')}</span>
+              <select
+                className="select"
+                value={pageSize}
+                aria-label={t('ui.table.rowsPerPage')}
+                onChange={(event) => onPageSizeChange(Number(event.target.value))}
+              >
+                {pageSizeOptions.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {onPageChange && totalPages > 1 ? (
+            <>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-xs, .25rem)' }}>
+                <span>{t('ui.table.goToPage')}</span>
+                <select
+                  className="select"
+                  value={page}
+                  aria-label={t('ui.table.goToPage')}
+                  onChange={(event) => onPageChange(Number(event.target.value))}
+                >
+                  {Array.from({ length: totalPages }, (_, index) => index + 1).map((candidate) => (
+                    <option key={candidate} value={candidate}>
+                      {candidate}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>{t('ui.table.ofPages', { totalPages })}</span>
+            </>
+          ) : (
+            <span>{t('ui.table.pageOf', { page, totalPages })}</span>
+          )}
           <button
             type="button"
             className="button"
+            aria-label={t('ui.table.goToPreviousPage')}
             disabled={page <= 1}
             onClick={() => onPageChange?.(page - 1)}
           >
@@ -151,6 +196,7 @@ export function DataTable<T extends object = Record<string, unknown>>({
           <button
             type="button"
             className="button"
+            aria-label={t('ui.table.goToNextPage')}
             disabled={page >= totalPages}
             onClick={() => onPageChange?.(page + 1)}
           >

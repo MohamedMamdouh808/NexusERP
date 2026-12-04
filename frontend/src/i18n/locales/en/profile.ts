@@ -78,6 +78,9 @@ export default {
     contacts: 'Go to Contacts',
     reports: 'Go to Reports',
     invoicing: 'Go to Invoicing',
+    purchasing: 'Go to Purchasing',
     users: 'Go to Users & Roles',
+    auditLog: 'Go to Audit log',
+    settings: 'Go to Organization settings',
   },
 };

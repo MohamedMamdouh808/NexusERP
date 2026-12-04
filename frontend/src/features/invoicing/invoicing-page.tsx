@@ -20,6 +20,7 @@ import {
 } from '../../components/ui';
 import type { Column, TabDefinition } from '../../components/ui';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { hasPermission, useSession } from '../../services/auth-session';
 import type {
   InvoiceRow,
@@ -58,7 +59,8 @@ export function InvoicingPage() {
     { key: 'payments', label: t('invoicing.page.tabs.payments'), path: '/invoicing/payments' },
   ];
   const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearch] = useState('');
+  const search = useDebouncedValue(searchInput);
   const [status, setStatus] = useState<InvoiceStatus | ''>('');
   const [overdue, setOverdue] = useState(() => params.get('overdue') === '1');
   const [invoicePage, setInvoicePage] = useState(1);
@@ -401,7 +403,7 @@ export function InvoicingPage() {
               <Input
                 id="invoice-search"
                 label={t('invoicing.invoices.search')}
-                value={search}
+                value={searchInput}
                 onChange={(event) => {
                   setInvoicePage(1);
                   setSearch(event.target.value);
@@ -499,7 +501,7 @@ export function InvoicingPage() {
               <Input
                 id="payment-search"
                 label={t('invoicing.invoices.paymentsSection.search')}
-                value={search}
+                value={searchInput}
                 onChange={(event) => {
                   setPaymentPage(1);
                   setSearch(event.target.value);

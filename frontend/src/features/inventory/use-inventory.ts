@@ -53,8 +53,8 @@ export function useWarehouses() {
 export function useStockBalances(params: ListStockBalancesParams) {
   return useQuery({
     queryKey: ['inventory', 'stockBalances', params],
-    queryFn: async () => {
-      const result = await inventoryClient.listStockBalances(params);
+    queryFn: async ({ signal }) => {
+      const result = await inventoryClient.listStockBalances(params, signal);
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
@@ -88,8 +88,8 @@ export function useArchivedWithStockCount(enabled: boolean) {
 export function useMovements(params: ListStockMovementsParams) {
   return useQuery({
     queryKey: ['inventory', 'movements', params],
-    queryFn: async () => {
-      const result = await inventoryClient.listStockMovements(params);
+    queryFn: async ({ signal }) => {
+      const result = await inventoryClient.listStockMovements(params, signal);
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },

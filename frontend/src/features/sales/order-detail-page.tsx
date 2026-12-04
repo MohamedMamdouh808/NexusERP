@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { PageHeader } from '../../components/shell/page-header';
@@ -12,10 +12,11 @@ import {
   DataTable,
   ErrorState,
   Skeleton,
-  Toast,
+  ToastStack,
+  useToasts,
 } from '../../components/ui';
-import type { Column, ToastTone } from '../../components/ui';
-import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
+import type { Column } from '../../components/ui';
+import { formatDate, formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
 import { compactQuantity } from '../../lib/quantity';
 import {
   useCancelSalesOrder,
@@ -91,7 +92,6 @@ export function OrderDetailPage() {
     location.state !== null && typeof location.state === 'object' && 'notice' in location.state
       ? String((location.state as { notice: unknown }).notice)
       : undefined;
-  const [dismissedNotice, setDismissedNotice] = useState(false);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [shipOpen, setShipOpen] = useState(false);
@@ -103,7 +103,13 @@ export function OrderDetailPage() {
   const [confirmKey, setConfirmKey] = useState('');
   const [shipKey, setShipKey] = useState('');
   const [cancelKey, setCancelKey] = useState('');
-  const [toasts, setToasts] = useState<{ id: string; tone: ToastTone; message: string }[]>([]);
+  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+
+  // A notice arriving in navigation state becomes a toast (auto-dismissed).
+  useEffect(() => {
+    if (notice !== undefined) pushToast('success', notice);
+    // Only on mount / when the notice itself changes.
+  }, [notice, pushToast]);
 
   // Shipment history: the order detail carries it, newest first.
   const shipments = order?.shipments ?? [];
@@ -130,14 +136,6 @@ export function OrderDetailPage() {
         </Card>
       </section>
     );
-  }
-
-  function pushToast(tone: ToastTone, message: string) {
-    setToasts((prev) => [...prev, { id: `toast-${Date.now()}-${Math.random().toString(36).slice(2)}`, tone, message }]);
-  }
-
-  function dismissToast(id: string) {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }
 
   function openConfirm() {
@@ -267,12 +265,7 @@ export function OrderDetailPage() {
 
   return (
     <section className="order-detail-page" aria-label={t('sales.detail.sectionAria')}>
-      {notice !== undefined && !dismissedNotice && (
-        <Toast id="page-notice" tone="success" message={notice} onDismiss={() => setDismissedNotice(true)} />
-      )}
-      {toasts.map((toast) => (
-        <Toast key={toast.id} id={toast.id} tone={toast.tone} message={toast.message} onDismiss={dismissToast} />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       <PageHeader
         title={order.number}
@@ -331,6 +324,9 @@ export function OrderDetailPage() {
         primaryAction={
           <div className="order-detail-page__status">
             <Badge status={status}>{t(`sales.status.${status}`)}</Badge>
+            <span className="order-detail-page__version" title={t('sales.detail.version', { version: order.version })}>
+              v{order.version}
+            </span>
           </div>
         }
       />
@@ -342,7 +338,7 @@ export function OrderDetailPage() {
           <dt>{t('sales.detail.fields.warehouse')}</dt>
           <dd>{order.warehouseName}</dd>
           <dt>{t('sales.detail.fields.orderDate')}</dt>
-          <dd>{order.orderDate}</dd>
+          <dd><time dateTime={order.orderDate}>{formatDate(order.orderDate)}</time></dd>
           <dt>{t('sales.detail.fields.notes')}</dt>
           <dd>{order.notes === '' ? '—' : order.notes}</dd>
         </dl>

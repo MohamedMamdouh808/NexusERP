@@ -28,6 +28,8 @@ interface CommandItem {
   readonly label: string;
   readonly hint: string;
   readonly keywords: readonly string[];
+  /** Presentation group; items with the same key render under one header. */
+  readonly group?: string;
   readonly run: () => void;
 }
 
@@ -141,6 +143,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         .filter((entry) => entry.state === 'available' && entry.path)
         .map((entry) => ({
           id: `nav-${entry.path}`,
+          group: GROUP_LABEL_KEYS[entry.group] !== undefined ? t(`shell.sidebar.groups.${GROUP_LABEL_KEYS[entry.group]}`) : entry.group,
           label: NAV_LABEL_KEYS[entry.label] !== undefined ? t(`shell.sidebar.entries.${NAV_LABEL_KEYS[entry.label]}`) : entry.label,
           hint: t('ui.palette.page'),
           keywords: [
@@ -154,31 +157,53 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     );
 
     const commands: CommandItem[] = [
-      { id: 'new-product', label: t('ui.palette.createProduct'), hint: t('ui.palette.command'), keywords: ['new product', 'catalogue', 'add product', 'منتج', 'إنشاء منتج'], run: () => navigate('/products/new') },
-      { id: 'new-contact', label: t('ui.palette.createContact'), hint: t('ui.palette.command'), keywords: ['new contact', 'customer', 'supplier', 'جهة اتصال', 'عميل', 'مورد'], run: () => navigate('/contacts/new') },
-      { id: 'new-order', label: t('ui.palette.createPurchaseOrder'), hint: t('ui.palette.command'), keywords: ['purchase order', 'buy', 'أمر شراء', 'شراء'], run: () => navigate('/purchasing/new') },
-      { id: 'new-sales-order', label: t('ui.palette.createSalesOrder'), hint: t('ui.palette.command'), keywords: ['sales order', 'sell', 'أمر بيع', 'بيع'], run: () => navigate('/sales/new') },
-      { id: 'new-invoice', label: t('ui.palette.createInvoice'), hint: t('ui.palette.command'), keywords: ['invoice', 'bill', 'فاتورة'], run: () => navigate('/invoicing') },
-      { id: 'new-payment', label: t('ui.palette.recordPayment'), hint: t('ui.palette.command'), keywords: ['payment', 'pay', 'collect', 'دفعة', 'تحصيل'], run: () => navigate('/invoicing/payments/new') },
+      { id: 'new-product', group: t('ui.palette.commands'), label: t('ui.palette.createProduct'), hint: t('ui.palette.command'), keywords: ['new product', 'catalogue', 'add product', 'منتج', 'إنشاء منتج'], run: () => navigate('/products/new') },
+      { id: 'new-contact', group: t('ui.palette.commands'), label: t('ui.palette.createContact'), hint: t('ui.palette.command'), keywords: ['new contact', 'customer', 'supplier', 'جهة اتصال', 'عميل', 'مورد'], run: () => navigate('/contacts/new') },
+      { id: 'new-order', group: t('ui.palette.commands'), label: t('ui.palette.createPurchaseOrder'), hint: t('ui.palette.command'), keywords: ['purchase order', 'buy', 'أمر شراء', 'شراء'], run: () => navigate('/purchasing/new') },
+      { id: 'new-sales-order', group: t('ui.palette.commands'), label: t('ui.palette.createSalesOrder'), hint: t('ui.palette.command'), keywords: ['sales order', 'sell', 'أمر بيع', 'بيع'], run: () => navigate('/sales/new') },
+      { id: 'new-invoice', group: t('ui.palette.commands'), label: t('ui.palette.createInvoice'), hint: t('ui.palette.command'), keywords: ['invoice', 'bill', 'فاتورة'], run: () => navigate('/invoicing') },
+      { id: 'new-payment', group: t('ui.palette.commands'), label: t('ui.palette.recordPayment'), hint: t('ui.palette.command'), keywords: ['payment', 'pay', 'collect', 'دفعة', 'تحصيل'], run: () => navigate('/invoicing/payments/new') },
     ];
 
     if (!searching) return [...commands, ...nav];
 
     const records: CommandItem[] = [
-      ...(products.data ?? []).map((item) => ({ id: `product-${item.id}`, label: item.name, hint: `${t('shell.sidebar.entries.Products')} • ${item.sku}`, keywords: [item.sku, item.name], run: () => navigate(`/products/${item.id}`) })),
-      ...(contacts.data?.items ?? []).map((item) => ({ id: `contact-${item.id}`, label: item.name, hint: `${contactRoleLabel(item, t)} • ${item.code}`, keywords: [item.code, item.name, item.email ?? '', item.phone ?? ''], run: () => navigate(`/contacts/${item.id}`) })),
-      ...(orders.data?.items ?? []).map((item) => ({ id: `po-${item.id}`, label: item.number ?? t('ui.palette.purchaseOrder'), hint: `${t('shell.sidebar.entries.Purchasing')} • ${item.supplierName}`, keywords: [item.number, item.supplierName, item.status], run: () => navigate(`/purchasing/${item.id}`) })),
-      ...(salesOrders.data?.items ?? []).map((item) => ({ id: `so-${item.id}`, label: item.number ?? t('ui.palette.salesOrder'), hint: `${t('shell.sidebar.entries.SalesOrders')} • ${item.customerName}`, keywords: [item.number, item.customerName, item.status], run: () => navigate(`/sales/${item.id}`) })),
-      ...(invoices.data?.items ?? []).map((item) => ({ id: `invoice-${item.id}`, label: item.number ?? t('ui.palette.draftInvoice'), hint: `${t('shell.sidebar.entries.Invoicing')} • ${item.customerName}`, keywords: [item.number ?? '', item.customerName, item.status], run: () => navigate(`/invoicing/${item.id}`) })),
-      ...(payments.data?.items ?? []).map((item) => ({ id: `payment-${item.id}`, label: item.number, hint: `${t('shell.sidebar.entries.Invoicing')} • ${item.customerName}`, keywords: [item.number, item.customerName, item.status, item.method], run: () => navigate(`/invoicing/payments/${item.id}`) })),
+      ...(products.data ?? []).map((item) => ({ id: `product-${item.id}`, group: t('shell.sidebar.entries.Products'), label: item.name, hint: `${t('shell.sidebar.entries.Products')} • ${item.sku}`, keywords: [item.sku, item.name], run: () => navigate(`/products/${item.id}`) })),
+      ...(contacts.data?.items ?? []).map((item) => ({ id: `contact-${item.id}`, group: t('shell.sidebar.entries.Contacts'), label: item.name, hint: `${contactRoleLabel(item, t)} • ${item.code}`, keywords: [item.code, item.name, item.email ?? '', item.phone ?? ''], run: () => navigate(`/contacts/${item.id}`) })),
+      ...(orders.data?.items ?? []).map((item) => ({ id: `po-${item.id}`, group: t('shell.sidebar.entries.Purchasing'), label: item.number ?? t('ui.palette.purchaseOrder'), hint: `${t('shell.sidebar.entries.Purchasing')} • ${item.supplierName}`, keywords: [item.number, item.supplierName, item.status], run: () => navigate(`/purchasing/${item.id}`) })),
+      ...(salesOrders.data?.items ?? []).map((item) => ({ id: `so-${item.id}`, group: t('shell.sidebar.entries.SalesOrders'), label: item.number ?? t('ui.palette.salesOrder'), hint: `${t('shell.sidebar.entries.SalesOrders')} • ${item.customerName}`, keywords: [item.number, item.customerName, item.status], run: () => navigate(`/sales/${item.id}`) })),
+      ...(invoices.data?.items ?? []).map((item) => ({ id: `invoice-${item.id}`, group: t('shell.sidebar.entries.Invoicing'), label: item.number ?? t('ui.palette.draftInvoice'), hint: `${t('shell.sidebar.entries.Invoicing')} • ${item.customerName}`, keywords: [item.number ?? '', item.customerName, item.status], run: () => navigate(`/invoicing/${item.id}`) })),
+      ...(payments.data?.items ?? []).map((item) => ({ id: `payment-${item.id}`, group: t('shell.sidebar.entries.Invoicing'), label: item.number, hint: `${t('shell.sidebar.entries.Invoicing')} • ${item.customerName}`, keywords: [item.number, item.customerName, item.status, item.method], run: () => navigate(`/invoicing/payments/${item.id}`) })),
     ];
-    return [...commands, ...nav, ...records].filter((item) => {
+    const filtered = [...commands, ...nav, ...records].filter((item) => {
       const text = [item.label, item.hint, ...item.keywords].join(' ').toLowerCase();
       return normalized.split(/\s+/).filter(Boolean).every((word) => text.includes(word));
     });
+    return filtered;
   }, [contacts.data?.items, invoices.data?.items, navigate, normalized, orders.data?.items, payments.data?.items, products.data, salesOrders.data?.items, searching, t]);
 
-  const visible = items.slice(0, 12);
+  // Flatten to [group header, items...] so the listbox can render sections.
+  // Group order follows the item order: Commands, navigation groups, then
+  // domain records.
+  const grouped = useMemo<readonly { key: string; label: string; items: readonly CommandItem[] }[]>(() => {
+    const order: string[] = [];
+    const byKey = new Map<string, CommandItem[]>();
+    for (const item of items) {
+      const key = item.group ?? '(none)';
+      if (!byKey.has(key)) {
+        order.push(key);
+        byKey.set(key, []);
+      }
+      byKey.get(key)!.push(item);
+    }
+    return order.map((key) => ({
+      key,
+      label: key === '(none)' ? '' : key,
+      items: byKey.get(key) ?? [],
+    }));
+  }, [items]);
+
+  const visible = grouped.flatMap((section) => section.items).slice(0, 12);
   const selectedIndex = visible.length === 0 ? 0 : Math.min(selected, visible.length - 1);
 
   useEffect(() => setSelected(0), [query]);
@@ -225,24 +250,35 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           }}
         />
         <div className="command-palette__results" role="listbox" id={listId} aria-label={t('ui.palette.results')}>
-          {visible.length === 0 ? (
+          {grouped.length === 0 ? (
             <p className="command-palette__empty">{t('ui.palette.noMatches')}</p>
           ) : (
-            visible.map((item, index) => (
-              <button
-                key={item.id}
-                id={item.id}
-                type="button"
-                className={index === selectedIndex ? 'command-palette__item command-palette__item--selected' : 'command-palette__item'}
-                role="option"
-                aria-selected={index === selectedIndex}
-                onMouseEnter={() => setSelected(index)}
-                onClick={() => run(item)}
-              >
-                <Icon name={index === selectedIndex ? 'chevronRight' : 'search'} className={index === selectedIndex ? 'command-palette__selection-icon' : undefined} />
-                <span className="command-palette__label">{item.label}</span>
-                <span className="command-palette__hint">{item.hint}</span>
-              </button>
+            grouped.map((section) => (
+              <div key={section.key} role="group" aria-label={section.label}>
+                {section.label !== '' && (
+                  <p className="command-palette__section-label">{section.label}</p>
+                )}
+                {section.items.map((item) => {
+                  const index = visible.indexOf(item);
+                  if (index === -1) return null;
+                  return (
+                    <button
+                      key={item.id}
+                      id={item.id}
+                      type="button"
+                      className={index === selectedIndex ? 'command-palette__item command-palette__item--selected' : 'command-palette__item'}
+                      role="option"
+                      aria-selected={index === selectedIndex}
+                      onMouseEnter={() => setSelected(index)}
+                      onClick={() => run(item)}
+                    >
+                      <Icon name={index === selectedIndex ? 'chevronRight' : 'search'} className={index === selectedIndex ? 'command-palette__selection-icon' : undefined} />
+                      <span className="command-palette__label">{item.label}</span>
+                      <span className="command-palette__hint">{item.hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
             ))
           )}
         </div>

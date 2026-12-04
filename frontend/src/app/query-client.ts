@@ -3,10 +3,10 @@ import { QueryClient } from '@tanstack/react-query';
 /**
  * One client for the application (T088).
  *
- * `refetchOnWindowFocus` is left at its default because the health panel is the
- * only query so far and a person returning to the tab should see current state.
- * A failure is never retried automatically - the service's own `Retry-After` is
- * surfaced to the user instead of being obeyed silently.
+ * Focus refetching is disabled globally because returning to a tab should not
+ * unexpectedly reload costly ERP lists and reports. Screens that need live
+ * status refresh opt in explicitly. A failure is never retried automatically;
+ * the service's own `Retry-After` is surfaced to the user instead.
  */
 export function createQueryClient(): QueryClient {
   return new QueryClient({

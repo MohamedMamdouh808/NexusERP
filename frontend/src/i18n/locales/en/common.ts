@@ -32,6 +32,7 @@ export default {
     previous: 'Previous',
     showTable: 'Show as table',
     showChart: 'Show as chart',
+    exportCsv: 'Export CSV',
   },
   labels: {
     label: 'Label',

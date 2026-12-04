@@ -368,6 +368,7 @@ model LoginAttempt {
   createdAt    DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([email])
+  @@index([clientAddress, createdAt])
   @@map("login_attempts")
 }
 

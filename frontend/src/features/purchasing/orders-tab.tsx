@@ -15,10 +15,12 @@ import {
   KebabMenu,
   Select,
   Skeleton,
-  Toast,
+  ToastStack,
+  useToasts,
 } from '../../components/ui';
-import type { Column, ToastTone } from '../../components/ui';
+import type { Column,  } from '../../components/ui';
 import { compactQuantity } from '../../lib/quantity';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
 import { useCancelPurchaseOrder, useConfirmPurchaseOrder, usePurchaseOrders } from './use-purchasing';
 import { ReceiveGoodsDialog } from './receive-goods-dialog';
@@ -71,15 +73,14 @@ export function OrdersTab() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const currency = useOrganizationCurrency();
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearch] = useState('');
+  const search = useDebouncedValue(searchInput);
   const [status, setStatus] = useState<string>('');
   const [page, setPage] = useState(1);
   const [pageSize] = useState(10);
   const [sort, setSort] = useState<PurchaseOrderSortField>('number');
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
-
-  // Local toasts: the shell has no toast provider, so pages render Toast rows (see the gallery pattern).
-  const [toasts, setToasts] = useState<{ id: string; tone: ToastTone; message: string }[]>([]);
+  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
   const [confirmTarget, setConfirmTarget] = useState<{ id: string; number: string; version: number } | null>(null);
   const [cancelTarget, setCancelTarget] = useState<{ id: string; number: string; version: number } | null>(null);
   const [receiveOrderId, setReceiveOrderId] = useState<string | null>(null);
@@ -99,13 +100,6 @@ export function OrdersTab() {
   const orders = data?.items ?? [];
   const total = data?.total ?? 0;
 
-  function pushToast(tone: ToastTone, message: string) {
-    setToasts((prev) => [...prev, { id: `toast-${Date.now()}-${Math.random().toString(36).slice(2)}`, tone, message }]);
-  }
-
-  function dismissToast(id: string) {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
-  }
 
   function openReceive(orderId: string) {
     // The idempotency key is generated when the dialog opens and reused on any
@@ -198,7 +192,7 @@ export function OrdersTab() {
         },
       },
     ],
-    [navigate, t],
+    [currency, navigate, t],
   );
 
   const apiFailure =
@@ -227,9 +221,7 @@ export function OrdersTab() {
 
   return (
     <div className="orders-tab" aria-label={t('purchasing.orders.sectionAria')}>
-      {toasts.map((toast) => (
-        <Toast key={toast.id} id={toast.id} tone={toast.tone} message={toast.message} onDismiss={dismissToast} />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
       {isPending ? (
         <Card title={t('purchasing.orders.title')}>
           <Skeleton label={t('purchasing.orders.loading')} />
@@ -265,7 +257,7 @@ export function OrdersTab() {
               id="order-search"
               label={t('purchasing.orders.filters.search')}
               placeholder={t('purchasing.orders.filters.searchPlaceholder')}
-              value={search}
+              value={searchInput}
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);

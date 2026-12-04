@@ -22,11 +22,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
-import { Button, Input, Select } from '../../components/ui';
+import { Button, Input, PasswordInput, Select } from '../../components/ui';
 import { SUPPORTED_CURRENCIES, DEFAULT_CURRENCY } from '@nexuserp/shared';
 import { isRateLimited } from '../../lib/api-client';
 import type { ApiFailure } from '../../lib/api-client';
 import { useTranslation } from 'react-i18next';
+import { readLandingPage } from '../../lib/landing-page';
 import { registerAndSignIn, useSession } from '../../services/auth-session';
 
 interface FormState {
@@ -49,6 +50,14 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PASSWORD_RULE = 'At least 12 characters, with an uppercase letter, a lowercase letter and a digit.';
 
 /** The client-side mirror of the registration schema (fail fast, same rules). */
+/** Graded strength of a candidate password against the server's rule. */
+export function passwordStrength(password: string): 0 | 1 | 2 | 3 {
+  if (password.length === 0) return 0;
+  if (password.length < 12) return 1;
+  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password)) return 2;
+  return 3;
+}
+
 export function validateRegistration(
   form: FormState,
   t: (key: string) => string,
@@ -74,7 +83,7 @@ export function validateRegistration(
 
 function originFrom(locationState: unknown): string {
   const from = (locationState as { from?: unknown } | null)?.from;
-  return typeof from === 'string' && from.startsWith('/') ? from : '/';
+  return typeof from === 'string' && from.startsWith('/') ? from : readLandingPage();
 }
 
 export function RegisterPage() {
@@ -173,10 +182,9 @@ export function RegisterPage() {
                 onChange={(event) => change({ email: event.target.value })}
                 onBlur={() => blur('email')}
               />
-              <Input
+              <PasswordInput
                 id="register-password"
                 label={t('auth.register.password')}
-                type="password"
                 autoComplete="new-password"
                 required={true}
                 helpText={t('auth.register.passwordRule')}
@@ -185,6 +193,21 @@ export function RegisterPage() {
                 onChange={(event) => change({ password: event.target.value })}
                 onBlur={() => blur('password')}
               />
+              {passwordStrength(form.password) > 0 && (
+                <div className="password-strength" aria-live="polite">
+                  <div className="password-strength__bars" aria-hidden="true">
+                    {[1, 2, 3].map((level) => (
+                      <span
+                        key={level}
+                        className={`password-strength__bar${level <= passwordStrength(form.password) ? ` is-filled strength-${passwordStrength(form.password)}` : ''}`}
+                      />
+                    ))}
+                  </div>
+                  <span className="password-strength__label">
+                    {t(`auth.register.passwordStrength.${passwordStrength(form.password)}`)}
+                  </span>
+                </div>
+              )}
               <Input
                 id="register-organization-name"
                 label={t('auth.register.organizationName')}

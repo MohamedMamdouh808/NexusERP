@@ -72,7 +72,7 @@ export class InventoryService {
       ? await this.lowStockCount(client, organizationId, search)
       : archivedOnly
         ? await this.archivedCount(client, organizationId, search)
-        : await this.balanceRowsCount(client, organizationId, search, query.warehouseId);
+        : await this.balanceRowsCount(client, organizationId, search, query.warehouseId, query.productId);
 
     const lowStockCount = await this.lowStockCount(client, organizationId, search);
 
@@ -118,6 +118,7 @@ export class InventoryService {
         AND p."is_archived" = false
         AND (${search}::text IS NULL OR p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
         AND (${query.warehouseId}::uuid IS NULL OR b."warehouse_id" = ${query.warehouseId}::uuid)
+        AND (${query.productId}::uuid IS NULL OR b."product_id" = ${query.productId}::uuid)
       ORDER BY ${Prisma.raw(sortColumn)} ${Prisma.raw(direction)},
                p."sku" ASC, w."name" ASC
       LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
@@ -259,6 +260,7 @@ export class InventoryService {
     organizationId: string,
     search: string | undefined,
     warehouseId: string | undefined,
+    productId: string | undefined,
   ): Promise<number> {
     const rows = await client.$queryRaw<{ count: bigint }[]>(Prisma.sql`
       SELECT count(*)::bigint AS "count"
@@ -269,6 +271,7 @@ export class InventoryService {
         AND p."is_archived" = false
         AND (${search}::text IS NULL OR p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
         AND (${warehouseId}::uuid IS NULL OR b."warehouse_id" = ${warehouseId}::uuid)
+        AND (${productId}::uuid IS NULL OR b."product_id" = ${productId}::uuid)
     `);
     return Number(rows[0]?.count ?? 0);
   }

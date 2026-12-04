@@ -51,10 +51,15 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={describedBy}
         {...props}
+        defaultValue={
+          props.value === undefined
+            ? props.defaultValue ?? (placeholder ? '' : undefined)
+            : undefined
+        }
         ref={ref}
       >
         {placeholder && (
-          <option value="" disabled selected={props.defaultValue === undefined && props.value === undefined}>
+          <option value="" disabled>
             {placeholder}
           </option>
         )}

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { PageHeader } from '../../components/shell/page-header';
@@ -12,9 +12,10 @@ import {
   DataTable,
   ErrorState,
   Skeleton,
-  Toast,
+  ToastStack,
+  useToasts,
 } from '../../components/ui';
-import type { Column, ToastTone } from '../../components/ui';
+import type { Column,  } from '../../components/ui';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
 import { useCancelPurchaseOrder, useConfirmPurchaseOrder, usePurchaseOrder } from './use-purchasing';
 import { ReceiveGoodsDialog } from './receive-goods-dialog';
@@ -66,13 +67,17 @@ export function OrderDetailPage() {
     location.state !== null && typeof location.state === 'object' && 'notice' in location.state
       ? String((location.state as { notice: unknown }).notice)
       : undefined;
-  const [dismissedNotice, setDismissedNotice] = useState(false);
+
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [receiveKey, setReceiveKey] = useState('');
-  const [toasts, setToasts] = useState<{ id: string; tone: ToastTone; message: string }[]>([]);
+  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+
+  useEffect(() => {
+    if (notice !== undefined) pushToast('success', notice);
+  }, [notice, pushToast]);
 
   // The receipt history travels embedded in the order's detail response.
   const receipts = order?.receipts ?? [];
@@ -101,13 +106,6 @@ export function OrderDetailPage() {
     );
   }
 
-  function pushToast(tone: ToastTone, message: string) {
-    setToasts((prev) => [...prev, { id: `toast-${Date.now()}-${Math.random().toString(36).slice(2)}`, tone, message }]);
-  }
-
-  function dismissToast(id: string) {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
-  }
 
   function openReceive() {
     // The idempotency key is generated when the dialog opens and reused on retry.
@@ -169,12 +167,7 @@ export function OrderDetailPage() {
 
   return (
     <section className="order-detail-page" aria-label={t('purchasing.detail.sectionAria')}>
-      {notice !== undefined && !dismissedNotice && (
-        <Toast id="page-notice" tone="success" message={notice} onDismiss={() => setDismissedNotice(true)} />
-      )}
-      {toasts.map((toast) => (
-        <Toast key={toast.id} id={toast.id} tone={toast.tone} message={toast.message} onDismiss={dismissToast} />
-      ))}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       <PageHeader
         title={order.number}

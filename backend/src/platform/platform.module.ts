@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { IdempotencyService } from './idempotency/idempotency.service';
+import { RetentionService } from './maintenance/retention.service';
 import { PrismaService } from './prisma/prisma.service';
 import { TransactionService } from './transaction/transaction.service';
 import { RequestIdentityService } from '../modules/auth/request-identity.service';
@@ -22,7 +23,14 @@ import { RequestIdentityService } from '../modules/auth/request-identity.service
 @Global()
 @Module({
   controllers: [HealthController],
-  providers: [PrismaService, TransactionService, IdempotencyService, HealthService, RequestIdentityService],
+  providers: [
+    PrismaService,
+    TransactionService,
+    IdempotencyService,
+    HealthService,
+    RequestIdentityService,
+    RetentionService,
+  ],
   exports: [PrismaService, TransactionService, IdempotencyService, HealthService, RequestIdentityService],
 })
 export class PlatformModule {}

@@ -3,6 +3,7 @@ import type {
   CancelSalesOrderInput,
   ConfirmSalesOrderInput,
   CreateSalesOrderInput,
+  InvoicableOrder,
   SalesOrder,
   SalesOrderActionResult,
   SalesOrderPage,
@@ -48,7 +49,7 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 
 // --- Sales orders -----------------------------------------------------------
 
-export async function listSalesOrders(query: SalesOrderQuery): Promise<ApiResult<SalesOrderPage>> {
+export async function listSalesOrders(query: SalesOrderQuery, signal?: AbortSignal): Promise<ApiResult<SalesOrderPage>> {
   return requestJson<SalesOrderPage>(
     `${API_BASE}/sales-orders${buildQuery({
       search: query.search,
@@ -58,8 +59,20 @@ export async function listSalesOrders(query: SalesOrderQuery): Promise<ApiResult
       sortBy: query.sortBy,
       sortOrder: query.sortOrder,
     })}`,
-    { method: 'GET' },
+    { method: 'GET', signal },
   );
+}
+
+/**
+ * The shipped orders that still need an invoice.
+ *
+ * One request replaces the client-side scan of the whole invoice and order
+ * history the dialog used to make.
+ */
+export async function listInvoicableOrders(): Promise<ApiResult<readonly InvoicableOrder[]>> {
+  return requestJson<readonly InvoicableOrder[]>(`${API_BASE}/sales-orders/invoicable`, {
+    method: 'GET',
+  });
 }
 
 export async function getSalesOrder(id: string): Promise<ApiResult<SalesOrder>> {
@@ -164,7 +177,7 @@ export async function shipSalesOrder(
   );
 }
 
-export async function listShipments(query: ShipmentQuery): Promise<ApiResult<ShipmentPage>> {
+export async function listShipments(query: ShipmentQuery, signal?: AbortSignal): Promise<ApiResult<ShipmentPage>> {
   return requestJson<ShipmentPage>(
     `${API_BASE}/shipments${buildQuery({
       search: query.search,
@@ -175,7 +188,7 @@ export async function listShipments(query: ShipmentQuery): Promise<ApiResult<Shi
       sortBy: query.sortBy,
       sortOrder: query.sortOrder,
     })}`,
-    { method: 'GET' },
+    { method: 'GET', signal },
   );
 }
 

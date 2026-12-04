@@ -12,6 +12,7 @@ import {
   Skeleton,
 } from '../../components/ui';
 import type { Column } from '../../components/ui';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { useShipments } from './use-sales';
 
 type ShipmentRow = {
@@ -29,7 +30,8 @@ type ShipmentRow = {
 export function ShipmentsTab() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearch] = useState('');
+  const search = useDebouncedValue(searchInput);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
@@ -147,7 +149,7 @@ export function ShipmentsTab() {
               id="shipment-search"
               label={t('sales.shipments.filters.search')}
               placeholder={t('sales.shipments.filters.searchPlaceholder')}
-              value={search}
+              value={searchInput}
               onChange={(event) => {
                 setSearch(event.target.value);
                 setPage(1);
