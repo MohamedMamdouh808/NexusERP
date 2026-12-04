@@ -46,7 +46,10 @@ const OutstandingInvoicesPage = lazy(() => import('../features/reports/outstandi
 const DocumentStatusesPage = lazy(() => import('../features/reports/document-statuses-page').then((m) => ({ default: m.DocumentStatusesPage })));
 const StockReconciliationPage = lazy(() => import('../features/reports/stock-reconciliation-page').then((m) => ({ default: m.StockReconciliationPage })));
 
-const DevGallery = import.meta.env.DEV
+// Use Vite's mode rather than NODE_ENV here. Hosting providers may inject a
+// non-production NODE_ENV during a production-mode build; MODE remains tied to
+// the selected Vite mode and keeps the development-only route out of deploys.
+const DevGallery = import.meta.env.MODE === 'development'
   ? lazy(() => import('../dev/gallery/gallery-route').then((m) => ({ default: m.GalleryRoute })))
   : null;
 
