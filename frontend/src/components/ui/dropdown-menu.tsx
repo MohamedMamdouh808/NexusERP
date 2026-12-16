@@ -133,6 +133,7 @@ export function DropdownMenu({ trigger, label, entries, className }: DropdownMen
         top: `${top}px`,
         left: `${left}px`,
         minWidth: `${Math.max(150, Math.round(rect.width))}px`,
+        maxWidth: 'calc(100vw - 16px)',
         zIndex: 1200,
       });
     };

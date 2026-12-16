@@ -10,7 +10,13 @@
       "root": "frontend",
       "framework": "vite",
       "buildCommand": "cd .. && npm run build --workspace @nexuserp/shared && npm run build --workspace @nexuserp/web",
-      "outputDirectory": "dist"
+      "outputDirectory": "dist",
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
+      ]
     }
   },
   "rewrites": [

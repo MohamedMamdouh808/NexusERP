@@ -152,9 +152,9 @@ export function DataTable<T extends object = Record<string, unknown>>({
               ? t('common.states.loading')
               : (totalLabel ?? t('ui.table.totalRecords', { count: total }))}
           </span>
-          <div className="data-table__pager-controls" role="group" aria-label={t('ui.table.pagination')} style={{ display: 'flex', gap: 'var(--spacing-sm)', alignItems: 'center' }}>
+          <div className="data-table__pager-controls" role="group" aria-label={t('ui.table.pagination')}>
             {onPageSizeChange && (
-              <label className="data-table__page-size" style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-xs, .25rem)' }}>
+              <label className="data-table__page-size">
                 <span>{t('ui.table.rowsPerPage')}</span>
                 <select
                   className="select"
@@ -172,7 +172,7 @@ export function DataTable<T extends object = Record<string, unknown>>({
             )}
             {onPageChange && totalPages > 1 ? (
               <>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-xs, .25rem)' }}>
+                <label className="data-table__page-jump">
                   <span>{t('ui.table.goToPage')}</span>
                   <select
                     className="select"

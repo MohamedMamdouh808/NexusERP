@@ -19,20 +19,20 @@ export function Card({ title, description, actions, children, className }: CardP
       aria-describedby={descId}
     >
       {(title || actions) && (
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 'var(--spacing-md)' }}>
-          <div>
+        <div className="card__header">
+          <div className="card__header-main">
             {title && (
               <h2 id={cardId} className="card__title">
                 {title}
               </h2>
             )}
             {description && (
-              <p id={descId} style={{ margin: 'calc(var(--spacing-xs) * -1) 0 var(--spacing-md)', color: 'var(--color-muted-foreground)', fontSize: '0.875rem' }}>
+              <p id={descId} className="card__description">
                 {description}
               </p>
             )}
           </div>
-          {actions && <div style={{ display: 'flex', gap: 'var(--spacing-sm)' }}>{actions}</div>}
+          {actions && <div className="card__actions">{actions}</div>}
         </div>
       )}
       {children}
