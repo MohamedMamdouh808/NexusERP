@@ -22,57 +22,6 @@
  * without renaming anything (see T084 and research.md R-014).
  */
 
-[data-theme='dark'] {
-  --color-primary: #a5b4fc;
-  --color-on-primary: #1e1b4b;
-  --color-secondary: #26324d;
-  --color-on-secondary: #e2e8f0;
-  --color-accent: #a5b4fc;
-  --color-on-accent: #1e1b4b;
-  --color-background: #0b1220;
-  --color-foreground: #e5e7eb;
-  --color-card: #111827;
-  --color-card-foreground: #e5e7eb;
-  --color-muted: #1f2937;
-  --color-muted-foreground: #a8b5ca;
-  --color-border: #263247;
-  --color-destructive: #f87171;
-  --color-on-destructive: #450a0a;
-  --color-ring: #a5b4fc;
-  --color-overlay: rgba(0, 0, 0, 0.7);
-  --color-input-border: #94a3b8;
-
-  --color-success: #86efac;
-  --color-on-success: #052e16;
-  --color-success-tint: #052e16;
-  --color-warning: #fde68a;
-  --color-on-warning: #451a03;
-  --color-warning-tint: #451a03;
-  --color-info: #bfdbfe;
-  --color-on-info: #172554;
-  --color-info-tint: #172554;
-  --color-destructive-tint: #450a0a;
-  --color-on-destructive-tint: #fecaca;
-  --color-neutral-tint: var(--color-muted);
-
-  --color-chart-1: var(--color-primary);
-  --color-chart-2: var(--color-info);
-  --color-chart-3: var(--color-success);
-  --color-chart-4: var(--color-warning);
-  --color-chart-5: var(--color-muted-foreground);
-
-  --color-sidebar-bg: #07101f;
-  --color-sidebar-text: #e5e7eb;
-  --color-sidebar-text-muted: rgba(226, 232, 240, 0.62);
-  --color-sidebar-active-bg: rgba(165, 180, 252, 0.2);
-  --color-sidebar-hover-bg: rgba(255, 255, 255, 0.08);
-  --color-sidebar-soon-bg: rgba(226, 232, 240, 0.1);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --shadow-xl: 0 12px 28px rgba(0, 0, 0, 0.5);
-}
-
 :root {
   /* Colour palette (MASTER.md "Color Palette") - Nexus Slate direction */
   --color-primary: #4458e5;
@@ -92,6 +41,9 @@
   --color-on-destructive: #ffffff;
   --color-ring: #4458e5;
   --color-overlay: rgba(0, 0, 0, 0.5);
+  /* Scannable QR & barcode quiet-zone ink/surface (always high-contrast even in dark mode) */
+  --color-code-surface: #ffffff;
+  --color-code-ink: #000000;
 
   /*
    * Form controls only - never cards or dividers. This edge remains substantially
@@ -126,8 +78,8 @@
 
   /* Typography (MASTER.md "Typography") - the faces are self-hosted under
      public/fonts/ (see app.css), not fetched from a third-party origin. */
-  --font-ui: "Fira Sans", system-ui, sans-serif;
-  --font-mono: "Fira Code", ui-monospace, monospace;
+  --font-ui: 'Fira Sans', system-ui, sans-serif;
+  --font-mono: 'Fira Code', ui-monospace, monospace;
 
   /* Spacing scale (MASTER.md "Spacing Variables") */
   --spacing-xs: 4px;
@@ -179,6 +131,68 @@
   --motion-duration-skeleton: 1.2s;
   --motion-easing-standard: ease;
   --motion-easing-skeleton: ease-in-out;
+}
+
+/*
+ * Dark theme MUST come after `:root`. Both selectors have equal specificity; the later
+ * block wins. `data-theme="dark"` therefore overrides the light palette instead of
+ * being silently overwritten by `:root`.
+ */
+[data-theme='dark'] {
+  --color-primary: #a5b4fc;
+  --color-on-primary: #1e1b4b;
+  --color-secondary: #26324d;
+  --color-on-secondary: #e2e8f0;
+  --color-accent: #a5b4fc;
+  --color-on-accent: #1e1b4b;
+  --color-background: #0b1220;
+  --color-foreground: #e5e7eb;
+  --color-card: #111827;
+  --color-card-foreground: #e5e7eb;
+  --color-muted: #1f2937;
+  --color-muted-foreground: #a8b5ca;
+  --color-border: #263247;
+  --color-destructive: #f87171;
+  --color-on-destructive: #450a0a;
+  --color-ring: #a5b4fc;
+  --color-overlay: rgba(0, 0, 0, 0.7);
+  --color-input-border: #94a3b8;
+
+  --color-success: #86efac;
+  --color-on-success: #052e16;
+  --color-success-tint: #052e16;
+  --color-warning: #fde68a;
+  --color-on-warning: #451a03;
+  --color-warning-tint: #451a03;
+  --color-info: #bfdbfe;
+  --color-on-info: #172554;
+  --color-info-tint: #172554;
+  --color-destructive-tint: #450a0a;
+  --color-on-destructive-tint: #fecaca;
+  --color-neutral-tint: var(--color-muted);
+
+  --color-chart-1: var(--color-primary);
+  --color-chart-2: var(--color-info);
+  --color-chart-3: var(--color-success);
+  --color-chart-4: var(--color-warning);
+  --color-chart-5: var(--color-muted-foreground);
+  /* status + sidebar tokens not in dark above inherit light; override sidebar so it stays dark slate */
+  --color-chart-status-draft: var(--color-muted-foreground);
+  --color-chart-status-confirmed: var(--color-info);
+  --color-chart-status-shipped: var(--color-success);
+  --color-chart-status-cancelled: var(--color-destructive);
+
+  --color-sidebar-bg: #07101f;
+  --color-sidebar-text: #e5e7eb;
+  --color-sidebar-text-muted: rgba(226, 232, 240, 0.62);
+  --color-sidebar-active-bg: rgba(165, 180, 252, 0.2);
+  --color-sidebar-hover-bg: rgba(255, 255, 255, 0.08);
+  --color-sidebar-soon-bg: rgba(226, 232, 240, 0.1);
+  --color-sidebar-soon-text: rgba(226, 232, 240, 0.62);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-xl: 0 12px 28px rgba(0, 0, 0, 0.5);
 }
 
 /*

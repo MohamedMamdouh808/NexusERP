@@ -6,7 +6,7 @@
  * (`nexuserp_language`) - direction follows the language there, and only
  * there.
  */
-export type ThemePreference = 'light' | 'dark' | 'system';
+export type ThemePreference = 'light' | 'dark';
 export type Density = 'comfortable' | 'compact';
 
 const THEME_KEY = 'nexuserp-theme';
@@ -22,7 +22,7 @@ function storage(): Storage | null {
 
 export function storedTheme(): ThemePreference {
   const value = storage()?.getItem(THEME_KEY);
-  return value === 'light' || value === 'dark' || value === 'system' ? value : 'system';
+  return value === 'dark' ? 'dark' : 'light';
 }
 
 export function storedDensity(): Density {
@@ -30,8 +30,7 @@ export function storedDensity(): Density {
 }
 
 export function resolveTheme(preference: ThemePreference): 'light' | 'dark' {
-  if (preference !== 'system') return preference;
-  return globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light';
+  return preference;
 }
 
 export function applyTheme(preference: ThemePreference, root: HTMLElement = document.documentElement): 'light' | 'dark' {

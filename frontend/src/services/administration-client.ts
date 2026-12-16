@@ -11,6 +11,7 @@ interface MembershipListItem {
   readonly id: string;
   readonly userId: string;
   readonly email: string;
+  readonly badgeCode?: string | null;
   readonly displayName: string | null;
   readonly status: 'ACTIVE' | 'DEACTIVATED';
   readonly passwordChangeRequired: boolean;
@@ -53,6 +54,7 @@ export async function listMembers(query: UserQuery, signal?: AbortSignal): Promi
       id: m.id,
       name: m.displayName ?? m.email,
       email: m.email,
+      badgeCode: m.badgeCode ?? null,
       roleIds: m.roles.map((r) => r.id),
       status: m.status === 'ACTIVE' ? 'USER_ACTIVE' : 'USER_DEACTIVATED',
       passwordChangeRequired: Boolean(m.passwordChangeRequired),
@@ -103,6 +105,27 @@ export async function updateMemberName(id: string, name: string, version: number
     body: JSON.stringify({ name, version }),
   });
   if (!res.ok) fail(res);
+}
+
+export interface StaffBadgeLookup {
+  readonly id: string;
+  readonly userId: string;
+  readonly badgeCode: string | null;
+  readonly email: string;
+  readonly name: string | null;
+  readonly displayName: string;
+  readonly organizationName: string;
+  readonly isActive: boolean;
+  readonly status: 'ACTIVE' | 'DEACTIVATED';
+  readonly roles: readonly { readonly id: string; readonly key: string; readonly name: string }[];
+  readonly createdAt: string;
+}
+
+export async function getMemberByBadge(badgeCode: string) {
+  return requestJson<StaffBadgeLookup>(
+    `${API_BASE}/memberships/by-badge/${encodeURIComponent(badgeCode.trim().toUpperCase())}`,
+    { method: 'GET' },
+  );
 }
 
 export async function listRoles(): Promise<readonly SampleRole[]> {

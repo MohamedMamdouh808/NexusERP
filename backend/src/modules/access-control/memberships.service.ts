@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { AppException } from '../../common/errors/all-exceptions.filter';
-import { ERROR_CODES } from '@nexuserp/shared';
-import { AUDIT_ACTIONS } from '@nexuserp/shared';
+import { AUDIT_ACTIONS, ERROR_CODES, formatUserBadgeCode } from '@nexuserp/shared';
 import { hash as argon2Hash } from 'argon2';
 
 /**
@@ -29,6 +28,14 @@ export class MembershipsService {
     roleIds: string[];
     actingUserId: string;
   }) {
+    // Pre-compute Argon2id hash outside the transaction when no user exists yet
+    // so password hashing CPU work never holds a pooled connection or DB locks.
+    const existingPreflight = await this.prisma.user.findUnique({
+      where: { email: params.email },
+      select: { id: true },
+    });
+    const precomputedPasswordHash = existingPreflight ? null : await argon2Hash(params.password);
+
     return this.prisma.$transaction(async (tx) => {
       // 1. Look up existing user by email (system-wide)
       const existingUser = await tx.user.findUnique({
@@ -43,7 +50,7 @@ export class MembershipsService {
         userId = existingUser.id;
       } else {
         // 2b. No account: create user with Argon2id hash, flag for forced change
-        const passwordHash = await argon2Hash(params.password);
+        const passwordHash = precomputedPasswordHash ?? (await argon2Hash(params.password));
         const user = await tx.user.create({
           data: {
             email: params.email,
@@ -54,11 +61,27 @@ export class MembershipsService {
         userId = user.id;
       }
 
-      // 3. Create membership
+      // 3. Allocate staff badge code & create membership
+      const badgeSeq = await tx.documentSequence.upsert({
+        where: {
+          organizationId_name: { organizationId: params.organizationId, name: 'USER_BADGE' },
+        },
+        create: {
+          organizationId: params.organizationId,
+          name: 'USER_BADGE',
+          currentValue: 1,
+        },
+        update: { currentValue: { increment: 1 } },
+        select: { currentValue: true },
+      });
+      const badgeCode = formatUserBadgeCode(badgeSeq.currentValue);
+
       const membership = await tx.membership.create({
         data: {
           userId,
           organizationId: params.organizationId,
+          name: params.name,
+          badgeCode,
           isActive: true,
         },
       });
@@ -77,16 +100,13 @@ export class MembershipsService {
       });
 
       if (roles.length !== params.roleIds.length) {
-        throw new AppException(
-          ERROR_CODES.VALIDATION_ERROR,
-          [
-            {
-              field: 'roleIds',
-              code: 'VALIDATION_ERROR',
-              message: 'One or more roles do not exist in this organization.',
-            },
-          ],
-        );
+        throw new AppException(ERROR_CODES.VALIDATION_ERROR, [
+          {
+            field: 'roleIds',
+            code: 'VALIDATION_ERROR',
+            message: 'One or more roles do not exist in this organization.',
+          },
+        ]);
       }
 
       // 5. Link membership to roles
@@ -129,6 +149,7 @@ export class MembershipsService {
       return {
         membership: {
           id: membership.id,
+          badgeCode: membership.badgeCode,
           roles: linkedRoles.map((link) => ({
             id: link.role.id,
             key: link.role.key,
@@ -173,17 +194,19 @@ export class MembershipsService {
       });
 
       if (params.roleIds.length === 0) {
-        throw new AppException(
-          ERROR_CODES.VALIDATION_ERROR,
-          [{ field: 'roleIds', code: 'VALIDATION_ERROR', message: 'At least one role is required.' }],
-        );
+        throw new AppException(ERROR_CODES.VALIDATION_ERROR, [
+          { field: 'roleIds', code: 'VALIDATION_ERROR', message: 'At least one role is required.' },
+        ]);
       }
 
       if (roles.length !== params.roleIds.length) {
-        throw new AppException(
-          ERROR_CODES.VALIDATION_ERROR,
-          [{ field: 'roleIds', code: 'VALIDATION_ERROR', message: 'One or more roles do not exist in this organization.' }],
-        );
+        throw new AppException(ERROR_CODES.VALIDATION_ERROR, [
+          {
+            field: 'roleIds',
+            code: 'VALIDATION_ERROR',
+            message: 'One or more roles do not exist in this organization.',
+          },
+        ]);
       }
 
       // 3. No-escalation: resulting permission set ⊆ actor's effective permissions (FR-031)
@@ -200,10 +223,13 @@ export class MembershipsService {
 
       for (const code of resultingPermissionCodes) {
         if (!params.actingEffectivePermissions.includes(code)) {
-          throw new AppException(
-            ERROR_CODES.NOT_ENOUGH_PERMISSIONS,
-            [{ field: 'roleIds', code: 'NOT_ENOUGH_PERMISSIONS', message: `Permission ${code} is not held by the acting user.` }],
-          );
+          throw new AppException(ERROR_CODES.NOT_ENOUGH_PERMISSIONS, [
+            {
+              field: 'roleIds',
+              code: 'NOT_ENOUGH_PERMISSIONS',
+              message: `Permission ${code} is not held by the acting user.`,
+            },
+          ]);
         }
       }
 
@@ -219,7 +245,11 @@ export class MembershipsService {
         });
         const targetHasAdmin = membership.roles.some((mr) => mr.role.key === 'administrator');
         if (targetHasAdmin && remainingAdmins <= 1) {
-          throw new AppException(ERROR_CODES.LAST_ADMINISTRATOR, [], 'An organization must keep at least one administrator.');
+          throw new AppException(
+            ERROR_CODES.LAST_ADMINISTRATOR,
+            [],
+            'An organization must keep at least one administrator.',
+          );
         }
       }
 
@@ -311,6 +341,7 @@ export class MembershipsService {
       where.OR = [
         { user: { email: { contains: escaped, mode: 'insensitive' } } },
         { name: { contains: escaped, mode: 'insensitive' } },
+        { badgeCode: { contains: escaped, mode: 'insensitive' } },
       ];
     }
 
@@ -323,9 +354,10 @@ export class MembershipsService {
             ? { name: direction }
             : { createdAt: direction };
 
-    const [memberships, total] = await this.prisma.$transaction([
+    const [memberships, total] = await Promise.all([
       this.prisma.membership.findMany({
         where,
+        relationLoadStrategy: 'join',
         include: {
           user: { select: { id: true, email: true, mustChangePassword: true } },
           roles: { include: { role: true } },
@@ -343,6 +375,7 @@ export class MembershipsService {
         userId: m.user.id,
         email: m.user.email,
         name: m.name,
+        badgeCode: m.badgeCode,
         displayName: m.name ?? m.user.email,
         isActive: m.isActive,
         status: m.isActive ? 'ACTIVE' : 'DEACTIVATED',
@@ -358,6 +391,50 @@ export class MembershipsService {
       total,
       page,
       pageSize,
+    };
+  }
+
+  /**
+   * Resolves a scanned staff badge code within the caller's organization.
+   * Cross-tenant or missing badge returns 404.
+   */
+  async findByBadgeCode(organizationId: string, rawBadgeCode: string) {
+    const badgeCode = rawBadgeCode.trim();
+    if (badgeCode === '') {
+      throw new AppException(ERROR_CODES.NOT_FOUND, [], 'Member badge not found.');
+    }
+    const membership = await this.prisma.membership.findFirst({
+      where: {
+        organizationId,
+        badgeCode: { equals: badgeCode, mode: 'insensitive' },
+      },
+      relationLoadStrategy: 'join',
+      include: {
+        user: { select: { id: true, email: true, mustChangePassword: true } },
+        organization: { select: { id: true, name: true } },
+        roles: { include: { role: true } },
+      },
+    });
+    if (!membership) {
+      throw new AppException(ERROR_CODES.NOT_FOUND, [], 'Member badge not found.');
+    }
+    return {
+      id: membership.id,
+      userId: membership.user.id,
+      badgeCode: membership.badgeCode,
+      email: membership.user.email,
+      name: membership.name,
+      displayName: membership.name ?? membership.user.email,
+      organizationName: membership.organization.name,
+      isActive: membership.isActive,
+      status: membership.isActive ? 'ACTIVE' : 'DEACTIVATED',
+      roles: membership.roles.map((mr) => ({
+        id: mr.role.id,
+        key: mr.role.key,
+        name: mr.role.name,
+      })),
+      createdAt: membership.createdAt,
+      version: membership.version,
     };
   }
 
@@ -381,7 +458,17 @@ export class MembershipsService {
         throw new AppException(ERROR_CODES.NOT_FOUND, [], 'Membership not found.');
       }
       if (membership.version !== params.version) {
-        throw new AppException(ERROR_CODES.STALE_VERSION, [{ field: 'version', code: 'STALE_VERSION', message: `This member has changed since you opened it (it is now version ${membership.version}). Reload it and try again.` }], 'Stale version.');
+        throw new AppException(
+          ERROR_CODES.STALE_VERSION,
+          [
+            {
+              field: 'version',
+              code: 'STALE_VERSION',
+              message: `This member has changed since you opened it (it is now version ${membership.version}). Reload it and try again.`,
+            },
+          ],
+          'Stale version.',
+        );
       }
       const before = { name: membership.name };
       const updated = await tx.membership.update({
@@ -409,11 +496,7 @@ export class MembershipsService {
    * leave the organization without an active Administrator (409 LAST_ADMINISTRATOR).
    * Invalidates the user's sessions for this organization (FR-010).
    */
-  async deactivate(params: {
-    membershipId: string;
-    organizationId: string;
-    actingUserId: string;
-  }) {
+  async deactivate(params: { membershipId: string; organizationId: string; actingUserId: string }) {
     return this.prisma.$transaction(async (tx) => {
       const membership = await tx.membership.findUnique({
         where: { id: params.membershipId },
@@ -445,7 +528,11 @@ export class MembershipsService {
           },
         });
         if (remainingAdmins <= 1) {
-          throw new AppException(ERROR_CODES.LAST_ADMINISTRATOR, [], 'An organization must keep at least one administrator.');
+          throw new AppException(
+            ERROR_CODES.LAST_ADMINISTRATOR,
+            [],
+            'An organization must keep at least one administrator.',
+          );
         }
       }
 
@@ -482,11 +569,7 @@ export class MembershipsService {
   /**
    * Reactivates a deactivated membership. Refuses if already active (409).
    */
-  async reactivate(params: {
-    membershipId: string;
-    organizationId: string;
-    actingUserId: string;
-  }) {
+  async reactivate(params: { membershipId: string; organizationId: string; actingUserId: string }) {
     return this.prisma.$transaction(async (tx) => {
       const membership = await tx.membership.findUnique({
         where: { id: params.membershipId },
@@ -538,10 +621,13 @@ export class MembershipsService {
   ): void {
     for (const code of resultingPermissionCodes) {
       if (!actorEffectivePermissions.includes(code)) {
-        throw new AppException(
-          ERROR_CODES.NOT_ENOUGH_PERMISSIONS,
-          [{ field: 'permissions', code: 'NOT_ENOUGH_PERMISSIONS', message: `Permission ${code} is not held by the acting user.` }],
-        );
+        throw new AppException(ERROR_CODES.NOT_ENOUGH_PERMISSIONS, [
+          {
+            field: 'permissions',
+            code: 'NOT_ENOUGH_PERMISSIONS',
+            message: `Permission ${code} is not held by the acting user.`,
+          },
+        ]);
       }
     }
   }
@@ -565,7 +651,11 @@ export class MembershipsService {
     });
 
     if (remainingAdmins <= 1) {
-      throw new AppException(ERROR_CODES.LAST_ADMINISTRATOR, [], 'An organization must keep at least one administrator.');
+      throw new AppException(
+        ERROR_CODES.LAST_ADMINISTRATOR,
+        [],
+        'An organization must keep at least one administrator.',
+      );
     }
   }
 }

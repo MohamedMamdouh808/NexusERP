@@ -19,6 +19,10 @@ export default {
     serverEnforces:
       'Access to application data is enforced by the server, scoped to this organization.',
   },
+  badge: {
+    title: 'Staff ID badge',
+    description: 'Your organization badge with scannable QR and Code-128 barcode for quick lookup.',
+  },
   security: {
     title: 'Security',
     description: 'Password and session actions for your account.',
@@ -33,7 +37,7 @@ export default {
   appearance: {
     title: 'Appearance',
     description:
-      'Theme, density and language for this browser; stored locally and never sent to the server.',
+      'Theme and language for this browser; stored locally and never sent to the server.',
     themeLegend: 'Theme',
     light: { label: 'Light', detail: 'White surfaces with the indigo signal' },
     dark: { label: 'Dark', detail: 'Nexus Slate on a deep canvas' },

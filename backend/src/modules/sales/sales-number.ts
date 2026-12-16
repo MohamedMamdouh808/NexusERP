@@ -39,33 +39,15 @@ export async function allocateSalesNumber(
 ): Promise<string> {
   const { prefix, sequenceName } = DOCUMENT_KINDS[kind];
 
-  // $executeRaw, not $queryRaw: the lock returns nothing, and a result set
-  // Prisma cannot read is an error, not a lock.
-  await tx.$executeRaw(
-    Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${`${organizationId}:${sequenceName}`}))`,
-  );
+  // Atomic single-statement upsert avoids separate advisory lock + read + write RTTs.
+  const rows = await tx.$queryRaw<{ currentValue: number }[]>(Prisma.sql`
+    INSERT INTO "document_sequences" ("id", "organizationId", "name", "currentValue")
+    VALUES (gen_random_uuid(), ${organizationId}::uuid, ${sequenceName}, 1)
+    ON CONFLICT ("organizationId", "name")
+    DO UPDATE SET "currentValue" = "document_sequences"."currentValue" + 1
+    RETURNING "currentValue"
+  `);
 
-  const existing = await tx.documentSequence.findFirst({
-    where: { organizationId, name: sequenceName },
-    select: { id: true },
-  });
-
-  let currentValue: number;
-  if (existing === null) {
-    // The first document of this kind for this organization. The unique
-    // constraint on (organization, name) makes a second row impossible, so a
-    // lost race here is a constraint violation that rolls the transaction back.
-    const created = await tx.documentSequence.create({
-      data: { organizationId, name: sequenceName, currentValue: 1 },
-    });
-    currentValue = created.currentValue;
-  } else {
-    const updated = await tx.documentSequence.update({
-      where: { id: existing.id },
-      data: { currentValue: { increment: 1 } },
-    });
-    currentValue = updated.currentValue;
-  }
-
+  const currentValue = rows[0]?.currentValue ?? 1;
   return `${prefix}-${String(currentValue).padStart(6, '0')}`;
 }

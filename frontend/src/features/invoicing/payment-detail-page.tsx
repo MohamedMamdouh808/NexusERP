@@ -4,17 +4,28 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { PAYMENT_PERMISSIONS } from '@nexuserp/shared';
 import { PageHeader } from '../../components/shell/page-header';
-import { Badge, Button, Card, Dialog, ErrorState, Skeleton, Textarea, ToastStack, useToasts } from '../../components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  ErrorState,
+  Skeleton,
+  Textarea,
+  ToastStack,
+  useToasts,
+} from '../../components/ui';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
+import { centsToString, toCents } from '../../lib/quantity';
 import { hasPermission, useSession } from '../../services/auth-session';
 import type { PaymentMethod } from '../../services/catalog-service';
 import { usePayment, useReversePayment } from './use-invoicing';
 import { describeFailure, isUnknownOutcome } from './errors';
+import { printPaymentReceipt } from './payment-receipt-print';
 import { DocumentTrail } from '../../components/ui/document-trail';
 
 const newKey = () =>
-  globalThis.crypto?.randomUUID?.() ??
-  `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  globalThis.crypto?.randomUUID?.() ?? `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export function PaymentDetailPage() {
   const { id = '' } = useParams();
@@ -76,13 +87,42 @@ export function PaymentDetailPage() {
       <section aria-label={t('invoicing.payment.ariaLabel')}>
         <PageHeader title={t('invoicing.payment.title')} />
         <Card title={t('invoicing.payment.title')}>
-          <ErrorState message={t('invoicing.payment.loadError')} onRetry={() => void query.refetch()} />
+          <ErrorState
+            message={t('invoicing.payment.loadError')}
+            onRetry={() => void query.refetch()}
+          />
         </Card>
       </section>
     );
 
   const payment = query.data;
+  const organizationName = session.status === 'signed-in' ? session.organization.name : 'NexusERP';
   const statusLabel = t(`invoicing.status.${payment.status}`);
+  function handlePrintReceipt() {
+    const totalAllocatedCents = payment.allocations.reduce(
+      (sum, allocation) => sum + toCents(allocation.amount),
+      0n,
+    );
+    printPaymentReceipt({
+      organizationName,
+      receiptNumber: payment.number,
+      paymentDate: payment.paymentDate,
+      customerName: payment.customerName,
+      methodLabel: methodLabel(payment.method),
+      amountFormatted: formatMoneyLocalized(payment.amount, currency, 2),
+      reference: payment.reference ?? '—',
+      status: payment.status,
+      statusLabel,
+      reversalReason: payment.reversal?.reason ?? null,
+      reversedOn: payment.reversal?.reversedAt ? payment.reversal.reversedAt.slice(0, 10) : null,
+      allocations: payment.allocations.map((allocation) => ({
+        invoiceNumber: allocation.invoiceNumber ?? t('invoicing.detail.draftInvoice'),
+        amountFormatted: formatMoneyLocalized(allocation.amount, currency, 2),
+        reversed: allocation.reversed,
+      })),
+      totalAllocatedFormatted: formatMoneyLocalized(centsToString(totalAllocatedCents), currency, 2),
+    });
+  }
   function toast(message: string) {
     push('success', message);
   }
@@ -103,6 +143,7 @@ export function PaymentDetailPage() {
         primaryAction={
           <div className="invoice-header-actions">
             <Badge status={payment.status}>{statusLabel}</Badge>
+            <Button onClick={handlePrintReceipt}>Print receipt</Button>
             {payment.status === 'RECORDED' && canReverse && (
               <Button variant="danger" onClick={openReverse}>
                 {t('invoicing.payment.reversePayment')}
@@ -142,7 +183,9 @@ export function PaymentDetailPage() {
                       {allocation.invoiceNumber ?? t('invoicing.detail.draftInvoice')}
                     </Link>
                   </td>
-                  <td className="numeric-cell">{formatMoneyLocalized(allocation.amount, currency, 2)}</td>
+                  <td className="numeric-cell">
+                    {formatMoneyLocalized(allocation.amount, currency, 2)}
+                  </td>
                 </tr>
               ))}
             </tbody>

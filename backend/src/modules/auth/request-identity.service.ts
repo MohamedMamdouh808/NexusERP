@@ -16,14 +16,14 @@ import { extendRequestContext } from '../../common/logging/request-context';
  */
 @Injectable()
 export class RequestIdentityService {
+  private static readonly LAST_USED_THROTTLE_MS = 60_000;
+
   constructor(private readonly prisma: PrismaService) {}
 
   async load(
     tokenHash: string,
   ): Promise<
-    | { kind: 'identity'; identity: RequestIdentity }
-    | { kind: 'expired' }
-    | { kind: 'invalid' }
+    { kind: 'identity'; identity: RequestIdentity } | { kind: 'expired' } | { kind: 'invalid' }
   > {
     let session: LoadedSession | null = null;
     try {
@@ -60,25 +60,27 @@ export class RequestIdentityService {
       return { kind: 'invalid' };
     }
 
-    if (session) {
-      await this.prisma.session
-        .update({ where: { id: session.id }, data: { lastUsedAt: new Date() } })
-        .catch(() => undefined);
-    }
-
     if (!session || !session.membership || !session.user) {
       return { kind: 'invalid' };
     }
 
-    if (session.expiresAt < new Date()) {
-      await this.prisma.session
-        .delete({ where: { id: session.id } })
-        .catch(() => undefined);
+    const now = new Date();
+    if (session.expiresAt < now) {
+      await this.prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
       return { kind: 'expired' };
     }
 
     if (!session.membership.isActive) {
       return { kind: 'invalid' };
+    }
+
+    if (
+      !session.lastUsedAt ||
+      now.getTime() - session.lastUsedAt.getTime() >= RequestIdentityService.LAST_USED_THROTTLE_MS
+    ) {
+      await this.prisma.session
+        .update({ where: { id: session.id }, data: { lastUsedAt: now } })
+        .catch(() => undefined);
     }
 
     const organization = session.membership.organization;
@@ -123,6 +125,7 @@ export class RequestIdentityService {
       membership: {
         id: session.membership.id,
         name: session.membership.name,
+        badgeCode: session.membership.badgeCode ?? null,
         version: session.membership.version,
         isActive: session.membership.isActive,
       },
@@ -157,7 +160,7 @@ export interface RequestIdentity {
   membershipId: string;
   organizationId: string;
   user: { id: string; email: string; mustChangePassword: boolean };
-  membership: { id: string; name: string | null; version: number; isActive: boolean };
+  membership: { id: string; name: string | null; badgeCode: string | null; version: number; isActive: boolean };
   organization: { id: string; name: string; currencyCode: string; defaultPaymentTermsDays: number };
   roles: { id: string; key: string; name: string }[];
   permissions: string[];
@@ -171,10 +174,12 @@ type LoadedSession = {
   userId: string;
   membershipId: string;
   expiresAt: Date;
+  lastUsedAt?: Date | null;
   user: { id: string; email: string; mustChangePassword: boolean } | null;
   membership: {
     id: string;
     name: string | null;
+    badgeCode?: string | null;
     version: number;
     isActive: boolean;
     organization: {

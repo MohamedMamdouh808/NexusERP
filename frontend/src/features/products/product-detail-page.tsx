@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { PRODUCT_PERMISSIONS } from '@nexuserp/shared';
+import { PRODUCT_PERMISSIONS, buildProductQrPayload, detectBarcodeFormat } from '@nexuserp/shared';
 
 import { PageHeader } from '../../components/shell/page-header';
 import {
@@ -19,6 +19,13 @@ import { useArchiveProduct, useProduct, useRestoreProduct } from './use-products
 import { listStockBalances } from '../../services/inventory-client';
 import { formatMoneyLocalized } from '../../lib/i18n-format';
 import { useQuery } from '@tanstack/react-query';
+import {
+  BarcodeSvg,
+  ProductLabelsDialog,
+  QrCodeSvg,
+  downloadSvgAsPng,
+  downloadSvgElement,
+} from '../../components/codes';
 
 /**
  * One product.
@@ -48,6 +55,9 @@ export function ProductDetailPage() {
   const restoreProduct = useRestoreProduct();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogError, setDialogError] = useState('');
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const barcodeRef = useRef<SVGSVGElement | null>(null);
+  const qrRef = useRef<SVGSVGElement | null>(null);
   const { toasts, push, dismiss } = useToasts();
 
   // An archived product can still hold stock. This page offers the write-off
@@ -170,7 +180,9 @@ export function ProductDetailPage() {
       <Card title={t('products.detail.title')}>
         <dl className="contact-detail-page__details">
           <dt>{t('products.detail.sku')}</dt>
-          <dd>{data.sku}</dd>
+          <dd dir="ltr">{data.sku}</dd>
+          <dt>{t('products.fields.barcode')}</dt>
+          <dd dir="ltr">{data.barcode ?? '—'}</dd>
           <dt>{t('products.detail.status')}</dt>
           <dd>
             <Badge tone={archived ? 'destructive' : 'success'}>
@@ -189,6 +201,57 @@ export function ProductDetailPage() {
           <dd className="form-help-text">{t('products.detail.stockNote')}</dd>
         </dl>
       </Card>
+
+      <Card
+        title={t('products.codes.cardTitle')}
+        description={
+          data.barcode
+            ? t('products.codes.formatNotice', { format: detectBarcodeFormat(data.barcode) })
+            : t('products.codes.skuFallbackNotice')
+        }
+      >
+        <div className="product-codes-panel">
+          <div className="product-codes-panel__visuals">
+            <BarcodeSvg
+              ref={barcodeRef}
+              value={data.barcode ?? data.sku}
+              height={52}
+              label={t('products.codes.barcodeAria', { code: data.barcode ?? data.sku })}
+            />
+            <QrCodeSvg
+              ref={qrRef}
+              value={buildProductQrPayload(data.barcode ?? data.sku)}
+              size={112}
+              label={t('products.codes.qrAria', { code: data.barcode ?? data.sku })}
+            />
+          </div>
+          <div className="code-actions no-print">
+            <Button type="button" variant="primary" onClick={() => setLabelsOpen(true)}>
+              {t('products.codes.printLabel')}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => downloadSvgElement(barcodeRef.current, `${data.barcode ?? data.sku}-barcode.svg`)}
+            >
+              {t('common.codes.downloadSvg')}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => downloadSvgAsPng(barcodeRef.current, `${data.barcode ?? data.sku}-barcode.png`)}
+            >
+              {t('common.codes.downloadPng')}
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      <ProductLabelsDialog
+        open={labelsOpen}
+        onClose={() => setLabelsOpen(false)}
+        products={[data]}
+      />
 
       <ToastStack toasts={toasts} onDismiss={dismiss} />
 

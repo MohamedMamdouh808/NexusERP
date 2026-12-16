@@ -24,8 +24,12 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation-pipe';
 import { registerSchema, type RegisterDto } from './dto/register.dto';
 import { loginSchema, type LoginDto } from './dto/login.dto';
 import { changePasswordSchema, type ChangePasswordDto } from './dto/change-password.dto';
+import { passwordResetRequestSchema, passwordResetConfirmSchema } from './dto/password-reset.dto';
 import { updateOwnNameSchema } from './dto/update-own-name.dto';
-import { switchOrganizationSchema, type SwitchOrganizationDto } from './dto/switch-organization.dto';
+import {
+  switchOrganizationSchema,
+  type SwitchOrganizationDto,
+} from './dto/switch-organization.dto';
 import { CONFIGURATION } from '../../config/configuration.module';
 import type { Configuration } from '../../config/configuration';
 
@@ -48,10 +52,13 @@ export class AuthController {
    */
   @Public()
   @Post('register')
-  async register(
-    @Body(new ZodValidationPipe(registerSchema)) body: RegisterDto,
-  ) {
-    return this.authService.register(body.email, body.password, body.organizationName, body.currencyCode);
+  async register(@Body(new ZodValidationPipe(registerSchema)) body: RegisterDto) {
+    return this.authService.register(
+      body.email,
+      body.password,
+      body.organizationName,
+      body.currencyCode,
+    );
   }
 
   /**
@@ -90,6 +97,31 @@ export class AuthController {
     };
   }
 
+  /** Request a password reset. Public; always 202; no account-existence oracle. */
+  @Public()
+  @Post('password-reset/request')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async requestPasswordReset(
+    @Body(new ZodValidationPipe(passwordResetRequestSchema)) body: { email: string },
+    @Ip() clientAddress: string,
+  ) {
+    return this.authService.requestPasswordReset(body.email, clientAddress);
+  }
+
+  /** Confirm a hashed single-use reset token and set a new password. Public; token is the credential. */
+  @Public()
+  @Post('password-reset/confirm')
+  @HttpCode(HttpStatus.OK)
+  async confirmPasswordReset(
+    @Body(new ZodValidationPipe(passwordResetConfirmSchema))
+    body: {
+      token: string;
+      newPassword: string;
+    },
+  ) {
+    return this.authService.resetPassword(body.token, body.newPassword);
+  }
+
   /**
    * Log out. Invalidates the session and clears cookies. Requires a valid session.
    *
@@ -99,11 +131,8 @@ export class AuthController {
    */
   @Authenticated()
   @Post('logout')
-    @HttpCode(HttpStatus.OK)
-  async logout(
-    @Req() request: SessionRequest,
-    @Res({ passthrough: true }) response: Response,
-  ) {
+  @HttpCode(HttpStatus.OK)
+  async logout(@Req() request: SessionRequest, @Res({ passthrough: true }) response: Response) {
     const sessionId = (request.cookies as Record<string, string | undefined> | undefined)?.[
       'session_id'
     ];
@@ -123,7 +152,10 @@ export class AuthController {
    */
   @Authenticated()
   @Get('me')
-    @ApiOkResponse({ description: 'The current user, membership and organization', type: MeResponseDto })
+  @ApiOkResponse({
+    description: 'The current user, membership and organization',
+    type: MeResponseDto,
+  })
   async me(@Req() request: SessionRequest) {
     if (!request.userId || !request.membershipId) {
       throw new AppException(ERROR_CODES.UNAUTHENTICATED, [], 'Not authenticated.');
@@ -134,7 +166,7 @@ export class AuthController {
 
   @Authenticated()
   @Patch('me')
-    @ApiOperation({ summary: 'Update the signed-in member\u2019s own display name' })
+  @ApiOperation({ summary: 'Update the signed-in member\u2019s own display name' })
   async updateMe(
     @Req() request: SessionRequest,
     @Body(new ZodValidationPipe(updateOwnNameSchema)) body: { name: string; version: number },
@@ -142,13 +174,18 @@ export class AuthController {
     if (!request.userId || !request.membershipId) {
       throw new AppException(ERROR_CODES.UNAUTHENTICATED, [], 'Not authenticated.');
     }
-    return this.authService.updateOwnName(request.userId, request.membershipId, body.name, body.version);
+    return this.authService.updateOwnName(
+      request.userId,
+      request.membershipId,
+      body.name,
+      body.version,
+    );
   }
 
   /**
    * Change the authenticated user's own password. Rotates the current session,
-     * invalidates all other sessions in every organization, and clears the
-     * forced-change flag. CSRF-protected.
+   * invalidates all other sessions in every organization, and clears the
+   * forced-change flag. CSRF-protected.
    *
    * `@Authenticated()` here means "a session, but no specific PERMISSION": the
    * global SessionGuard still demands a valid session, and the global
@@ -158,7 +195,7 @@ export class AuthController {
    */
   @Authenticated()
   @Post('change-password')
-    @HttpCode(HttpStatus.OK)
+  @HttpCode(HttpStatus.OK)
   async changePassword(
     @Req() request: SessionRequest,
     @Res({ passthrough: true }) response: Response,
@@ -172,9 +209,8 @@ export class AuthController {
       userId: request.userId,
       currentPassword: body.currentPassword,
       newPassword: body.newPassword,
-      sessionId: (request.cookies as Record<string, string | undefined> | undefined)?.[
-        'session_id'
-      ] ?? '',
+      sessionId:
+        (request.cookies as Record<string, string | undefined> | undefined)?.['session_id'] ?? '',
     });
 
     // Issue fresh session cookie
@@ -202,7 +238,7 @@ export class AuthController {
    */
   @Authenticated()
   @Get('organizations')
-    async organizations(@Req() request: SessionRequest) {
+  async organizations(@Req() request: SessionRequest) {
     if (!request.userId) {
       throw new AppException(ERROR_CODES.UNAUTHENTICATED, [], 'Not authenticated.');
     }
@@ -222,7 +258,7 @@ export class AuthController {
    */
   @Authenticated()
   @Post('switch-organization')
-    async switchOrganization(
+  async switchOrganization(
     @Body(new ZodValidationPipe(switchOrganizationSchema)) body: SwitchOrganizationDto,
     @Req() request: SessionRequest,
   ) {

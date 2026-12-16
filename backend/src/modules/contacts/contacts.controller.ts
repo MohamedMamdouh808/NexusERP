@@ -31,7 +31,11 @@ export class ContactsController {
   @RequirePermission('contacts.write')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new customer or supplier contact' })
-  @ApiResponse({ status: 201, description: 'Contact successfully created', type: ContactResponseDto })
+  @ApiResponse({
+    status: 201,
+    description: 'Contact successfully created',
+    type: ContactResponseDto,
+  })
   @ApiResponse({ status: 400, description: 'Validation error (e.g. missing role)' })
   @ApiResponse({ status: 403, description: 'Forbidden (requires contacts.write)' })
   @ApiResponse({ status: 409, description: 'Duplicate contact email within organization' })
@@ -60,7 +64,34 @@ export class ContactsController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body(new ZodValidationPipe(importContactsSchema)) rows: ImportContactsDto,
   ) {
-    return this.contactsService.importMany(requireOrganizationId(), requireUserId(), idempotencyKey ?? '', rows);
+    return this.contactsService.importMany(
+      requireOrganizationId(),
+      requireUserId(),
+      idempotencyKey ?? '',
+      rows,
+    );
+  }
+
+  /** Bulk archive selected contacts in one batched transaction. No cross-tenant. */
+  @Post('bulk-archive')
+  @RequirePermission('contacts.write')
+  @HttpCode(HttpStatus.OK)
+  async bulkArchive(@Body() body: { ids?: string[] }) {
+    const ids = Array.isArray(body?.ids)
+      ? body.ids.filter((id): id is string => typeof id === 'string').slice(0, 100)
+      : [];
+    return this.contactsService.bulkArchive(requireOrganizationId(), requireUserId(), ids);
+  }
+
+  /** Bulk restore selected contacts in one batched transaction. */
+  @Post('bulk-restore')
+  @RequirePermission('contacts.write')
+  @HttpCode(HttpStatus.OK)
+  async bulkRestore(@Body() body: { ids?: string[] }) {
+    const ids = Array.isArray(body?.ids)
+      ? body.ids.filter((id): id is string => typeof id === 'string').slice(0, 100)
+      : [];
+    return this.contactsService.bulkRestore(requireOrganizationId(), requireUserId(), ids);
   }
 
   @Get(':id')
@@ -100,7 +131,11 @@ export class ContactsController {
   @ApiResponse({ status: 404, description: 'Contact not found or cross-tenant' })
   @ApiResponse({ status: 409, description: 'Contact in use by active documents' })
   async archive(@Param('id', ParseUUIDPipe) id: string) {
-    const contact = await this.contactsService.archive(requireOrganizationId(), requireUserId(), id);
+    const contact = await this.contactsService.archive(
+      requireOrganizationId(),
+      requireUserId(),
+      id,
+    );
     return { id: contact.id, isArchived: contact.isArchived };
   }
 
@@ -113,7 +148,11 @@ export class ContactsController {
   @ApiResponse({ status: 403, description: 'Forbidden (requires contacts.write)' })
   @ApiResponse({ status: 404, description: 'Contact not found or cross-tenant' })
   async restore(@Param('id', ParseUUIDPipe) id: string) {
-    const contact = await this.contactsService.restore(requireOrganizationId(), requireUserId(), id);
+    const contact = await this.contactsService.restore(
+      requireOrganizationId(),
+      requireUserId(),
+      id,
+    );
     return { id: contact.id, isArchived: contact.isArchived };
   }
 }

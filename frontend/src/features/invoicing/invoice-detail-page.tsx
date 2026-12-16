@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { INVOICING_PERMISSIONS, PAYMENT_PERMISSIONS } from '@nexuserp/shared';
+import { INVOICING_PERMISSIONS, PAYMENT_PERMISSIONS, buildInvoiceQrPayload } from '@nexuserp/shared';
 import { PageHeader } from '../../components/shell/page-header';
 import {
   Badge,
@@ -22,15 +22,20 @@ import type { Column, ToastTone } from '../../components/ui';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
 import { hasPermission, useSession } from '../../services/auth-session';
 import type { InvoiceLine } from '../../services/catalog-service';
-import { useInvoice, useIssueInvoice, useUpdateInvoiceDueDate, useVoidInvoice } from './use-invoicing';
+import {
+  useInvoice,
+  useIssueInvoice,
+  useUpdateInvoiceDueDate,
+  useVoidInvoice,
+} from './use-invoicing';
 import { describeFailure, isUnknownOutcome } from './errors';
 import { OverdueMarker } from './overdue-marker';
 import { DocumentTrail } from '../../components/ui/document-trail';
+import { BarcodeSvg, QrCodeSvg } from '../../components/codes';
 
 const today = new Date().toISOString().slice(0, 10);
 const newKey = () =>
-  globalThis.crypto?.randomUUID?.() ??
-  `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  globalThis.crypto?.randomUUID?.() ?? `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export function InvoiceDetailPage() {
   const { id = '' } = useParams();
@@ -128,7 +133,10 @@ export function InvoiceDetailPage() {
       <section className="invoice-detail" aria-label={t('invoicing.detail.ariaLabel')}>
         <PageHeader title={t('invoicing.detail.title')} />
         <Card title={t('invoicing.detail.title')}>
-          <ErrorState message={t('invoicing.detail.loadError')} onRetry={() => void query.refetch()} />
+          <ErrorState
+            message={t('invoicing.detail.loadError')}
+            onRetry={() => void query.refetch()}
+          />
         </Card>
       </section>
     );
@@ -204,12 +212,30 @@ export function InvoiceDetailPage() {
                 {t('invoicing.detail.recordPayment')}
               </Button>
             )}
+            <Button onClick={() => window.print()}>{t('invoicing.detail.print')}</Button>
+            <Button
+              onClick={async () => {
+                const response = await fetch(`/api/v1/invoices/${invoice.id}/pdf`, {
+                  credentials: 'same-origin',
+                  cache: 'no-store',
+                });
+                if (!response.ok) return;
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `invoice-${invoice.number ?? 'draft'}.pdf`;
+                link.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              Export PDF
+            </Button>
             {['DRAFT', 'ISSUED'].includes(invoice.status) && canVoid && (
-              <Button variant="danger" onClick={openVoid}>
+              <Button variant="secondary" className="button--danger-outline" onClick={openVoid}>
                 {t('invoicing.detail.void')}
               </Button>
             )}
-            <Button onClick={() => window.print()}>{t('invoicing.detail.print')}</Button>
           </div>
         }
       />
@@ -225,57 +251,95 @@ export function InvoiceDetailPage() {
         </div>
       </div>
       <Card title={t('invoicing.detail.cards.invoiceDetails')}>
-        <dl className="invoice-details-grid">
-          <dt>{t('invoicing.detail.fields.customer')}</dt>
-          <dd>{invoice.customerName}</dd>
-          <dt>{t('invoicing.detail.fields.salesOrder')}</dt>
-          <dd>
-            <Link to={`/sales/${invoice.orderId}`} className="doc-number">
-              {invoice.orderNumber}
-            </Link>
-          </dd>
-          <dt>{t('invoicing.detail.fields.issueDate')}</dt>
-          <dd>{invoice.issueDate ?? t('invoicing.detail.notIssued')}</dd>
-          <dt>{t('invoicing.detail.fields.dueDate')}</dt>
-          <dd>
-            {invoice.status === 'DRAFT' && canWrite ? (
-              <div className="due-date-editor">
-                <Input
-                  id="invoice-due-date"
-                  label={t('invoicing.detail.fields.dueDate')}
-                  type="date"
-                  min={today}
-                  value={dueDate}
-                  onChange={(event) => setDueDate(event.target.value)}
-                  error={dueDateError || undefined}
+        <div className="invoice-details-layout">
+          <dl className="invoice-details-grid">
+            <div>
+              <dt>{t('invoicing.detail.fields.customer')}</dt>
+              <dd>{invoice.customerName}</dd>
+            </div>
+            <div>
+              <dt>{t('invoicing.detail.fields.salesOrder')}</dt>
+              <dd>
+                <Link to={`/sales/${invoice.orderId}`} className="doc-number">
+                  {invoice.orderNumber}
+                </Link>
+              </dd>
+            </div>
+            <div>
+              <dt>{t('invoicing.detail.fields.issueDate')}</dt>
+              <dd>{invoice.issueDate ?? t('invoicing.detail.notIssued')}</dd>
+            </div>
+            <div>
+              <dt>{t('invoicing.detail.fields.dueDate')}</dt>
+              <dd>
+                {invoice.status === 'DRAFT' && canWrite ? (
+                  <div className="due-date-editor">
+                    <Input
+                      id="invoice-due-date"
+                      label={t('invoicing.detail.fields.dueDate')}
+                      type="date"
+                      min={today}
+                      value={dueDate}
+                      onChange={(event) => setDueDate(event.target.value)}
+                      error={dueDateError || undefined}
+                    />
+                    <Button
+                      disabled={updateDate.isPending || dueDate === invoice.dueDate}
+                      onClick={() =>
+                        updateDate.mutate(
+                          { id, dueDate: dueDate || null, version: invoice.version },
+                          {
+                            onSuccess: () => toast(t('invoicing.detail.dueDateUpdated')),
+                            onError: (failure) =>
+                              setDueDateError(
+                                describeFailure(
+                                  failure,
+                                  t('invoicing.detail.dueDateError'),
+                                  (requestId) => t('invoicing.requestId', { id: requestId }),
+                                ),
+                              ),
+                          },
+                        )
+                      }
+                    >
+                      {t('invoicing.detail.saveDueDate')}
+                    </Button>
+                  </div>
+                ) : (
+                  invoice.dueDate
+                )}
+              </dd>
+            </div>
+          </dl>
+          {invoice.number ? (
+            <div className="invoice-codes-strip" aria-label={t('invoicing.codes.stripAria')}>
+              <div className="invoice-codes-strip__barcode">
+                <span className="invoice-codes-strip__caption">{t('invoicing.codes.documentCode')}</span>
+                <BarcodeSvg
+                  value={invoice.number}
+                  height={40}
+                  label={t('invoicing.codes.barcodeAria', { number: invoice.number })}
                 />
-                <Button
-                  disabled={updateDate.isPending || dueDate === invoice.dueDate}
-                  onClick={() =>
-                    updateDate.mutate(
-                      { id, dueDate: dueDate || null, version: invoice.version },
-                      {
-                        onSuccess: () => toast(t('invoicing.detail.dueDateUpdated')),
-                        onError: (failure) =>
-                          setDueDateError(
-                            describeFailure(
-                              failure,
-                              t('invoicing.detail.dueDateError'),
-                              (requestId) => t('invoicing.requestId', { id: requestId }),
-                            ),
-                          ),
-                      },
-                    )
-                  }
-                >
-                  {t('invoicing.detail.saveDueDate')}
-                </Button>
               </div>
-            ) : (
-              invoice.dueDate
-            )}
-          </dd>
-        </dl>
+              <div className="invoice-codes-strip__qr">
+                <QrCodeSvg
+                  value={buildInvoiceQrPayload({
+                    number: invoice.number,
+                    total: invoice.total,
+                    currencyCode: currency,
+                    issueDate: invoice.issueDate,
+                    dueDate: invoice.dueDate,
+                  })}
+                  size={88}
+                  label={t('invoicing.codes.qrAria', { number: invoice.number })}
+                />
+                <span className="invoice-codes-strip__caption">{t('invoicing.codes.operationalQr')}</span>
+              </div>
+            </div>
+          ) : (
+            <p className="form-help-text no-print">{t('invoicing.codes.draftNotice')}</p>
+          )}
+        </div>
       </Card>
       <Card title={t('invoicing.detail.cards.lines')}>
         <DataTable<InvoiceLine>
@@ -284,14 +348,17 @@ export function InvoiceDetailPage() {
           total={invoice.lines.length}
           page={1}
           pageSize={Math.max(invoice.lines.length, 1)}
+          hidePager
         />
         <div className="invoice-totals">
           <span>{t('invoicing.detail.total')}</span>
-          <strong>{formatMoneyLocalized(invoice.total, currency, 2)}</strong>
+          <strong className="numeric-cell">{formatMoneyLocalized(invoice.total, currency, 2)}</strong>
           <span>{t('invoicing.detail.paid')}</span>
-          <strong>{formatMoneyLocalized(invoice.paid, currency, 2)}</strong>
-          <span>{t('invoicing.detail.balanceDue')}</span>
-          <strong>{formatMoneyLocalized(invoice.balance, currency, 2)}</strong>
+          <strong className="numeric-cell">{formatMoneyLocalized(invoice.paid, currency, 2)}</strong>
+          <span className="invoice-totals__balance-label">{t('invoicing.detail.balanceDue')}</span>
+          <strong className="invoice-totals__balance-value numeric-cell">
+            {formatMoneyLocalized(invoice.balance, currency, 2)}
+          </strong>
         </div>
       </Card>
       <Card title={t('invoicing.detail.cards.paymentsApplied')}>
@@ -317,7 +384,9 @@ export function InvoiceDetailPage() {
                       </Link>
                     </td>
                     <td>{payment.paymentDate}</td>
-                    <td className="numeric-cell">{formatMoneyLocalized(payment.amount, currency, 2)}</td>
+                    <td className="numeric-cell">
+                      {formatMoneyLocalized(payment.amount, currency, 2)}
+                    </td>
                     <td>
                       {payment.reversed
                         ? t('invoicing.detail.paymentStatus.REVERSED')
@@ -333,7 +402,11 @@ export function InvoiceDetailPage() {
       <DocumentTrail
         recordType="Invoice"
         recordNumber={invoice.number}
-        emptyMessage={t('invoicing.detail.documentTrailEmpty')}
+        emptyMessage={
+          invoice.status === 'DRAFT'
+            ? t('invoicing.detail.documentTrailEmpty')
+            : t('invoicing.detail.documentTrailEmptyIssued')
+        }
       />
       {invoice.status === 'VOID' && (
         <Card title={t('invoicing.detail.cards.voidRecord')}>

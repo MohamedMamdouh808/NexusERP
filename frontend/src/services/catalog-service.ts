@@ -1423,7 +1423,7 @@ export type ModuleKey = 'inventory' | 'purchasing' | 'sales' | 'invoicing' | 're
 export interface ModuleSetting { readonly key: ModuleKey; readonly label: string; readonly enabled: boolean; readonly locked: boolean; readonly description: string; }
 
 export type UserStatus = 'USER_ACTIVE' | 'USER_DEACTIVATED';
-export interface SampleUser { readonly id: string; readonly name: string; readonly email: string; readonly roleIds: readonly string[]; readonly status: UserStatus; readonly passwordChangeRequired: boolean; readonly createdAt: string; }
+export interface SampleUser { readonly id: string; readonly name: string; readonly email: string; readonly badgeCode?: string | null; readonly roleIds: readonly string[]; readonly status: UserStatus; readonly passwordChangeRequired: boolean; readonly createdAt: string; }
 export interface UserQuery { readonly search?: string; readonly roleId?: string; readonly status?: UserStatus; readonly page: number; readonly pageSize: number; readonly sort?: string; readonly direction?: 'asc' | 'desc'; }
 export interface UserPage { readonly items: readonly SampleUser[]; readonly total: number; }
 export interface CreateUserInput { readonly name: string; readonly email: string; readonly initialPassword: string; readonly roleIds: readonly string[]; }

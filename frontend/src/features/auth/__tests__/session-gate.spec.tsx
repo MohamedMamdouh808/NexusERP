@@ -24,11 +24,13 @@ const ME_SIGNED_IN = {
   organization: { id: 'org-1', name: "Nora's Organization" },
 };
 
-const ORGANIZATIONS = [{
-  id: 'org-1',
-  name: "Nora's Organization",
-  roles: [{ id: 'role-1', key: 'administrator', name: 'Administrator' }],
-}];
+const ORGANIZATIONS = [
+  {
+    id: 'org-1',
+    name: "Nora's Organization",
+    roles: [{ id: 'role-1', key: 'administrator', name: 'Administrator' }],
+  },
+];
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -48,15 +50,32 @@ describe('SessionGate', () => {
   });
 
   it('redirects a signed-out visitor to /login, remembering the route they asked for', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(
-      { code: 'UNAUTHENTICATED', message: 'Authentication required.', details: [], requestId: 'probe-1' },
-      { status: 401 },
-    )));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            code: 'UNAUTHENTICATED',
+            message: 'Authentication required.',
+            details: [],
+            requestId: 'probe-1',
+          },
+          { status: 401 },
+        ),
+      ),
+    );
 
     renderWithProviders(
       <Routes>
         <Route path="/login" element={<p>the sign-in screen</p>} />
-        <Route path="*" element={<SessionGate><p>never rendered</p></SessionGate>} />
+        <Route
+          path="*"
+          element={
+            <SessionGate>
+              <p>never rendered</p>
+            </SessionGate>
+          }
+        />
       </Routes>,
       { initialEntries: ['/products'] },
     );
@@ -81,9 +100,12 @@ describe('SessionGate', () => {
   });
 
   it('answers an unreachable probe with an error and a retry, not a redirect', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => {
-      throw new TypeError('Failed to fetch');
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
 
     renderWithProviders(
       <SessionGate>
@@ -95,12 +117,15 @@ describe('SessionGate', () => {
     expect(screen.queryByText('guarded content')).toBeNull();
 
     // The retry re-probes, and the service is back: children render.
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input);
-      if (path.endsWith('/auth/me')) return jsonResponse(ME_SIGNED_IN);
-      if (path.endsWith('/auth/organizations')) return jsonResponse(ORGANIZATIONS);
-      throw new Error(`unexpected ${path}`);
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = String(input);
+        if (path.endsWith('/auth/me')) return jsonResponse(ME_SIGNED_IN);
+        if (path.endsWith('/auth/organizations')) return jsonResponse(ORGANIZATIONS);
+        throw new Error(`unexpected ${path}`);
+      }),
+    );
     screen.getByRole('button', { name: 'Retry' }).click();
 
     await waitFor(() => expect(screen.getByText('guarded content')).toBeInTheDocument());

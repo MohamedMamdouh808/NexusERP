@@ -59,28 +59,27 @@ export class InventoryService {
     const lowStockOnly = query.lowStockOnly === true;
     const archivedOnly = query.status === 'archivedWithStock';
 
-    const rows = lowStockOnly
-      ? await this.productLevelBalances(client, organizationId, search, query)
-      : archivedOnly
-        ? await this.archivedBalances(client, organizationId, search, query)
-        : await this.balanceRows(client, organizationId, search, query);
-
-    // The total counts the WHOLE selection, not the page: a pager given the
-    // page's own length cannot tell whether a next page exists. The count
-    // answers the same filters the rows answered.
-    const total = lowStockOnly
-      ? await this.lowStockCount(client, organizationId, search)
-      : archivedOnly
-        ? await this.archivedCount(client, organizationId, search)
-        : await this.balanceRowsCount(client, organizationId, search, query.warehouseId, query.productId);
-
-    const lowStockCount = await this.lowStockCount(client, organizationId, search);
+    const [rows, total, lowStockCount] = await Promise.all([
+      lowStockOnly
+        ? this.productLevelBalances(client, organizationId, search, query)
+        : archivedOnly
+          ? this.archivedBalances(client, organizationId, search, query)
+          : this.balanceRows(client, organizationId, search, query),
+      lowStockOnly
+        ? this.lowStockCount(client, organizationId, search)
+        : archivedOnly
+          ? this.archivedCount(client, organizationId, search)
+          : this.balanceRowsCount(client, organizationId, search, query.warehouseId, query.productId),
+      lowStockOnly
+        ? Promise.resolve<number | null>(null)
+        : this.lowStockCount(client, organizationId, search),
+    ]);
 
     return {
       items: rows,
       total,
       totalKind: lowStockOnly || archivedOnly ? ('products' as const) : ('rows' as const),
-      lowStockCount,
+      lowStockCount: lowStockCount ?? total,
     };
   }
 
@@ -283,19 +282,22 @@ export class InventoryService {
     search: string | undefined,
   ): Promise<number> {
     const rows = await client.$queryRaw<{ count: bigint }[]>(Prisma.sql`
-      SELECT count(*)::bigint AS "count"
-      FROM "products" p
-      LEFT JOIN "stock_balances" b
-        ON b."organization_id" = p."organization_id" AND b."product_id" = p."id"
-      LEFT JOIN "warehouses" w
-        ON w."organization_id" = b."organization_id" AND w."id" = b."warehouse_id" AND w."is_active"
-      WHERE p."organization_id" = ${organizationId}::uuid
-        AND p."is_archived" = true
-        AND (${search}::text IS NULL OR p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
-      GROUP BY p."id"
-      HAVING COALESCE(SUM(CASE WHEN w."id" IS NOT NULL THEN b."on_hand" ELSE 0 END), 0) > 0
+      SELECT COUNT(*)::bigint AS "count"
+      FROM (
+        SELECT p."id"
+        FROM "products" p
+        LEFT JOIN "stock_balances" b
+          ON b."organization_id" = p."organization_id" AND b."product_id" = p."id"
+        LEFT JOIN "warehouses" w
+          ON w."organization_id" = b."organization_id" AND w."id" = b."warehouse_id" AND w."is_active"
+        WHERE p."organization_id" = ${organizationId}::uuid
+          AND p."is_archived" = true
+          AND (${search}::text IS NULL OR p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
+        GROUP BY p."id"
+        HAVING COALESCE(SUM(CASE WHEN w."id" IS NOT NULL THEN b."on_hand" ELSE 0 END), 0) > 0
+      ) sub
     `);
-    return rows.length;
+    return Number(rows[0]?.count ?? 0);
   }
 
   // ---------------------------------------------------------------------
@@ -309,54 +311,55 @@ export class InventoryService {
     const direction = query.sortOrder === 'desc' ? 'DESC' : 'ASC';
     const sortColumn = movementSortColumn(query.sortBy);
 
-    const rows = await client.$queryRaw<MovementRow[]>(Prisma.sql`
-      SELECT
-        m."id"::text AS "id",
-        m."created_at" AS "createdAt",
-        m."type" AS "type",
-        m."quantity_delta"::text AS "quantityDelta",
-        m."reason" AS "reason",
-        m."note" AS "note",
-        m."source_type" AS "sourceType",
-        m."source_id"::text AS "sourceId",
-        m."source_number" AS "sourceNumber",
-        p."id"::text AS "productId",
-        p."sku",
-        p."name" AS "productName",
-        p."is_archived" AS "archived",
-        w."id"::text AS "warehouseId",
-        w."name" AS "warehouseName",
-        m."user_id"::text AS "userId"
-      FROM "stock_movements" m
-      JOIN "products" p
-        ON p."organization_id" = m."organization_id" AND p."id" = m."product_id"
-      JOIN "warehouses" w
-        ON w."organization_id" = m."organization_id" AND w."id" = m."warehouse_id"
-      WHERE m."organization_id" = ${organizationId}::uuid
-        AND (${search}::text IS NULL OR p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
-        AND (${query.productId}::uuid IS NULL OR m."product_id" = ${query.productId}::uuid)
-        AND (${query.warehouseId}::uuid IS NULL OR m."warehouse_id" = ${query.warehouseId}::uuid)
-        AND (${query.type}::text IS NULL OR m."type" = ${query.type})
-        AND (${query.startDate}::text IS NULL OR m."created_at" >= ${query.startDate}::date)
-        AND (${query.endDate}::text IS NULL OR m."created_at" < (${query.endDate}::date + 1))
-      ORDER BY ${Prisma.raw(sortColumn)} ${Prisma.raw(direction)},
-               p."sku" ASC, w."name" ASC
-      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-    `);
-
-    const totals = await client.$queryRaw<{ count: bigint }[]>(Prisma.sql`
-      SELECT count(*)::bigint AS "count"
-      FROM "stock_movements" m
-      JOIN "products" p
-        ON p."organization_id" = m."organization_id" AND p."id" = m."product_id"
-      WHERE m."organization_id" = ${organizationId}::uuid
-        AND (${search}::text IS NULL OR p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
-        AND (${query.productId}::uuid IS NULL OR m."product_id" = ${query.productId}::uuid)
-        AND (${query.warehouseId}::uuid IS NULL OR m."warehouse_id" = ${query.warehouseId}::uuid)
-        AND (${query.type}::text IS NULL OR m."type" = ${query.type})
-        AND (${query.startDate}::text IS NULL OR m."created_at" >= ${query.startDate}::date)
-        AND (${query.endDate}::text IS NULL OR m."created_at" < (${query.endDate}::date + 1))
-    `);
+    const [rows, totals] = await Promise.all([
+      client.$queryRaw<MovementRow[]>(Prisma.sql`
+        SELECT
+          m."id"::text AS "id",
+          m."created_at" AS "createdAt",
+          m."type" AS "type",
+          m."quantity_delta"::text AS "quantityDelta",
+          m."reason" AS "reason",
+          m."note" AS "note",
+          m."source_type" AS "sourceType",
+          m."source_id"::text AS "sourceId",
+          m."source_number" AS "sourceNumber",
+          p."id"::text AS "productId",
+          p."sku",
+          p."name" AS "productName",
+          p."is_archived" AS "archived",
+          w."id"::text AS "warehouseId",
+          w."name" AS "warehouseName",
+          m."user_id"::text AS "userId"
+        FROM "stock_movements" m
+        JOIN "products" p
+          ON p."organization_id" = m."organization_id" AND p."id" = m."product_id"
+        JOIN "warehouses" w
+          ON w."organization_id" = m."organization_id" AND w."id" = m."warehouse_id"
+        WHERE m."organization_id" = ${organizationId}::uuid
+          AND (${search}::text IS NULL OR p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
+          AND (${query.productId}::uuid IS NULL OR m."product_id" = ${query.productId}::uuid)
+          AND (${query.warehouseId}::uuid IS NULL OR m."warehouse_id" = ${query.warehouseId}::uuid)
+          AND (${query.type}::text IS NULL OR m."type" = ${query.type})
+          AND (${query.startDate}::text IS NULL OR m."created_at" >= ${query.startDate}::date)
+          AND (${query.endDate}::text IS NULL OR m."created_at" < (${query.endDate}::date + 1))
+        ORDER BY ${Prisma.raw(sortColumn)} ${Prisma.raw(direction)},
+                 p."sku" ASC, w."name" ASC
+        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+      `),
+      client.$queryRaw<{ count: bigint }[]>(Prisma.sql`
+        SELECT count(*)::bigint AS "count"
+        FROM "stock_movements" m
+        JOIN "products" p
+          ON p."organization_id" = m."organization_id" AND p."id" = m."product_id"
+        WHERE m."organization_id" = ${organizationId}::uuid
+          AND (${search}::text IS NULL OR p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
+          AND (${query.productId}::uuid IS NULL OR m."product_id" = ${query.productId}::uuid)
+          AND (${query.warehouseId}::uuid IS NULL OR m."warehouse_id" = ${query.warehouseId}::uuid)
+          AND (${query.type}::text IS NULL OR m."type" = ${query.type})
+          AND (${query.startDate}::text IS NULL OR m."created_at" >= ${query.startDate}::date)
+          AND (${query.endDate}::text IS NULL OR m."created_at" < (${query.endDate}::date + 1))
+      `),
+    ]);
 
     return { items: rows, total: Number(totals[0]?.count ?? 0) };
   }
@@ -1082,30 +1085,15 @@ export class InventoryService {
     tx: TransactionClient,
     organizationId: string,
   ): Promise<string> {
-    // $executeRaw, not $queryRaw: the lock returns nothing, and a result set
-    // Prisma cannot read is an error, not a lock.
-    await tx.$executeRaw(
-      Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${`${organizationId}:adjustment`}))`,
-    );
+    const rows = await tx.$queryRaw<{ currentValue: number }[]>(Prisma.sql`
+      INSERT INTO "document_sequences" ("id", "organizationId", "name", "currentValue")
+      VALUES (gen_random_uuid(), ${organizationId}::uuid, 'adjustment', 1)
+      ON CONFLICT ("organizationId", "name")
+      DO UPDATE SET "currentValue" = "document_sequences"."currentValue" + 1
+      RETURNING "currentValue"
+    `);
 
-    const existing = await tx.documentSequence.findFirst({
-      where: { organizationId, name: 'adjustment' },
-      select: { id: true },
-    });
-
-    const currentValue = existing
-      ? (
-          await tx.documentSequence.update({
-            where: { id: existing.id },
-            data: { currentValue: { increment: 1 } },
-          })
-        ).currentValue
-      : (
-          await tx.documentSequence.create({
-            data: { organizationId, name: 'adjustment', currentValue: 1 },
-          })
-        ).currentValue;
-
+    const currentValue = rows[0]?.currentValue ?? 1;
     return `ADJ-${String(currentValue).padStart(5, '0')}`;
   }
 

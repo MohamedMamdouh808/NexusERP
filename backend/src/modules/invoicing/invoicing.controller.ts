@@ -10,8 +10,11 @@ import {
   Post,
   Put,
   Query,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { SessionRequest } from '../auth/guards/session.guard';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { AppException } from '../../common/errors/all-exceptions.filter';
@@ -22,6 +25,8 @@ import { requireOrganizationId, requireUserId } from '../../common/logging/reque
 import { InvoicingModule } from '../../common/guards/invoicing-module.guard';
 import { ModuleGuard } from '../../common/guards/module.guard';
 import { InvoicingService } from './invoicing.service';
+import { InvoicePdfService } from './invoice-pdf.service';
+import type { Response } from 'express';
 import { createInvoiceSchema, type CreateInvoiceDto } from './dto/create-invoice.dto';
 import {
   listInvoicesSchema,
@@ -54,7 +59,10 @@ import { reversePaymentSchema, type ReversePaymentDto } from './dto/reverse-paym
 @Controller()
 @UseGuards(ModuleGuard)
 export class InvoicingController {
-  constructor(private readonly service: InvoicingService) {}
+  constructor(
+    private readonly service: InvoicingService,
+    private readonly invoicePdf: InvoicePdfService,
+  ) {}
 
   @Post('sales-orders/:id/invoices')
   @HttpCode(HttpStatus.CREATED)
@@ -64,8 +72,11 @@ export class InvoicingController {
   @ApiParam({ name: 'id', description: 'Sales order UUID' })
   @ApiResponse({ status: 201, description: 'The created draft invoice' })
   @ApiResponse({ status: 403, description: 'Forbidden (requires invoices.write)' })
-  @ApiResponse({ status: 404, description: 'Not found, including another organization\'s order' })
-  @ApiResponse({ status: 409, description: 'The order is not shipped, or it already has a non-void invoice' })
+  @ApiResponse({ status: 404, description: "Not found, including another organization's order" })
+  @ApiResponse({
+    status: 409,
+    description: 'The order is not shipped, or it already has a non-void invoice',
+  })
   async createInvoice(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(createInvoiceSchema)) _body: CreateInvoiceDto,
@@ -77,8 +88,11 @@ export class InvoicingController {
   @HttpCode(HttpStatus.OK)
   @InvoicingModule()
   @RequirePermission('invoices.read')
-  @ApiOperation({ summary: 'List the organization\'s invoices with their selection figures' })
-  @ApiResponse({ status: 200, description: 'A page of invoices, the whole-selection total, outstanding and overdue' })
+  @ApiOperation({ summary: "List the organization's invoices with their selection figures" })
+  @ApiResponse({
+    status: 200,
+    description: 'A page of invoices, the whole-selection total, outstanding and overdue',
+  })
   @ApiResponse({ status: 400, description: 'An unknown sort key, or a malformed query' })
   @ApiResponse({ status: 403, description: 'Forbidden (requires invoices.read)' })
   async listInvoices(
@@ -91,8 +105,11 @@ export class InvoicingController {
   @HttpCode(HttpStatus.OK)
   @InvoicingModule()
   @RequirePermission('invoices.read')
-  @ApiOperation({ summary: 'List one customer\'s open invoices for the Record payment screen' })
-  @ApiResponse({ status: 200, description: 'ISSUED or PARTIALLY_PAID invoices with a balance above zero' })
+  @ApiOperation({ summary: "List one customer's open invoices for the Record payment screen" })
+  @ApiResponse({
+    status: 200,
+    description: 'ISSUED or PARTIALLY_PAID invoices with a balance above zero',
+  })
   @ApiResponse({ status: 400, description: 'The customer id is missing or malformed' })
   @ApiResponse({ status: 403, description: 'Forbidden (requires invoices.read)' })
   @ApiResponse({ status: 404, description: 'The customer is not in this organization' })
@@ -100,6 +117,50 @@ export class InvoicingController {
     @Query(new ZodValidationPipe(listOpenInvoicesSchema, 'query')) query: ListOpenInvoicesDto,
   ) {
     return this.service.listOpenInvoices(requireOrganizationId(), query.customerId);
+  }
+
+  @Get('invoices/by-number/:number')
+  @HttpCode(HttpStatus.OK)
+  @InvoicingModule()
+  @RequirePermission('invoices.read')
+  @ApiOperation({ summary: 'Look up an issued invoice by scanned document number' })
+  @ApiParam({ name: 'number', description: 'Issued invoice number (e.g. INV-000001)' })
+  @ApiResponse({ status: 200, description: 'The matching invoice detail with live balances' })
+  @ApiResponse({ status: 403, description: 'Forbidden (requires invoices.read or module disabled)' })
+  @ApiResponse({ status: 404, description: 'Invoice not found or cross-tenant' })
+  async getInvoiceByNumber(@Param('number') number: string) {
+    return this.service.getInvoiceByNumber(requireOrganizationId(), number);
+  }
+
+  @Get('invoices/:id/pdf')
+  @HttpCode(HttpStatus.OK)
+  @InvoicingModule()
+  @RequirePermission('invoices.read')
+  @ApiOperation({
+    summary: 'Export invoice as PDF. Operational invoice - not a tax invoice. No internal ids.',
+  })
+  async exportInvoicePdf(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: SessionRequest,
+    @Res() response: Response,
+  ) {
+    const org = request.identity?.organization;
+    const { detail, organizationName, currencyCode } = await this.service.getInvoicePdfData(
+      requireOrganizationId(),
+      id,
+      org ? { name: org.name, currencyCode: org.currencyCode } : undefined,
+    );
+    const pdf = this.invoicePdf.render(detail, organizationName, currencyCode);
+    const filename = `invoice-${detail.number ?? 'draft'}.pdf`.replace(/[^A-Za-z0-9_.-]/g, '-');
+    const isFinalized = detail.status === 'ISSUED' || detail.status === 'PAID' || detail.status === 'VOID';
+    response
+      .set({
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Content-Length': pdf.length.toString(),
+        'Cache-Control': isFinalized ? 'private, max-age=300' : 'no-store',
+      })
+      .send(pdf);
   }
 
   @Get('invoices/:id')
@@ -110,7 +171,7 @@ export class InvoicingController {
   @ApiParam({ name: 'id', description: 'Invoice UUID' })
   @ApiResponse({ status: 200, description: 'The invoice' })
   @ApiResponse({ status: 403, description: 'Forbidden (requires invoices.read)' })
-  @ApiResponse({ status: 404, description: 'Not found, including another organization\'s invoice' })
+  @ApiResponse({ status: 404, description: "Not found, including another organization's invoice" })
   async getInvoice(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.getInvoiceDetail(requireOrganizationId(), id);
   }
@@ -119,12 +180,12 @@ export class InvoicingController {
   @HttpCode(HttpStatus.OK)
   @InvoicingModule()
   @RequirePermission('invoices.write')
-  @ApiOperation({ summary: 'Update a draft invoice\'s due date' })
+  @ApiOperation({ summary: "Update a draft invoice's due date" })
   @ApiParam({ name: 'id', description: 'Invoice UUID' })
   @ApiResponse({ status: 200, description: 'The updated draft' })
   @ApiResponse({ status: 400, description: 'The due date precedes the creation date' })
   @ApiResponse({ status: 403, description: 'Forbidden (requires invoices.write)' })
-  @ApiResponse({ status: 404, description: 'Not found, including another organization\'s invoice' })
+  @ApiResponse({ status: 404, description: "Not found, including another organization's invoice" })
   @ApiResponse({ status: 409, description: 'The invoice is not a draft, or the version is stale' })
   async updateInvoice(
     @Param('id', ParseUUIDPipe) id: string,
@@ -141,9 +202,12 @@ export class InvoicingController {
   @ApiParam({ name: 'id', description: 'Invoice UUID' })
   @ApiParam({ name: 'Idempotency-Key', description: 'A key generated per user action' })
   @ApiResponse({ status: 200, description: 'The issued invoice' })
-  @ApiResponse({ status: 400, description: 'The due date precedes the issue date, or the key is missing' })
+  @ApiResponse({
+    status: 400,
+    description: 'The due date precedes the issue date, or the key is missing',
+  })
   @ApiResponse({ status: 403, description: 'Forbidden (requires invoices.issue)' })
-  @ApiResponse({ status: 404, description: 'Not found, including another organization\'s invoice' })
+  @ApiResponse({ status: 404, description: "Not found, including another organization's invoice" })
   @ApiResponse({ status: 409, description: 'The invoice is not a draft' })
   @ApiResponse({ status: 422, description: 'The key was already used for a different request' })
   async issueInvoice(
@@ -164,7 +228,13 @@ export class InvoicingController {
         'This request must carry an Idempotency-Key header.',
       );
     }
-    return this.service.issueInvoice(requireOrganizationId(), requireUserId(), id, body, idempotencyKey);
+    return this.service.issueInvoice(
+      requireOrganizationId(),
+      requireUserId(),
+      id,
+      body,
+      idempotencyKey,
+    );
   }
 
   @Post('invoices/:id/void')
@@ -177,7 +247,7 @@ export class InvoicingController {
   @ApiResponse({ status: 200, description: 'The voided invoice' })
   @ApiResponse({ status: 400, description: 'The reason is missing' })
   @ApiResponse({ status: 403, description: 'Forbidden (requires invoices.void)' })
-  @ApiResponse({ status: 404, description: 'Not found, including another organization\'s invoice' })
+  @ApiResponse({ status: 404, description: "Not found, including another organization's invoice" })
   @ApiResponse({ status: 409, description: 'The invoice has active payments, or is already void' })
   @ApiResponse({ status: 422, description: 'The key was already used for a different request' })
   async voidInvoice(
@@ -198,7 +268,13 @@ export class InvoicingController {
         'This request must carry an Idempotency-Key header.',
       );
     }
-    return this.service.voidInvoice(requireOrganizationId(), requireUserId(), id, body, idempotencyKey);
+    return this.service.voidInvoice(
+      requireOrganizationId(),
+      requireUserId(),
+      id,
+      body,
+      idempotencyKey,
+    );
   }
 
   @Post('payments')
@@ -210,11 +286,15 @@ export class InvoicingController {
   @ApiResponse({ status: 201, description: 'The recorded payment with its allocations' })
   @ApiResponse({
     status: 400,
-    description: 'A bad amount or date, allocations that do not sum to the amount, a duplicate invoice, or an allocation above the balance',
+    description:
+      'A bad amount or date, allocations that do not sum to the amount, a duplicate invoice, or an allocation above the balance',
   })
   @ApiResponse({ status: 403, description: 'Forbidden (requires payments.record)' })
-  @ApiResponse({ status: 404, description: 'Not found, including another organization\'s invoice' })
-  @ApiResponse({ status: 409, description: 'An invoice is not payable, or its balance changed since it was read' })
+  @ApiResponse({ status: 404, description: "Not found, including another organization's invoice" })
+  @ApiResponse({
+    status: 409,
+    description: 'An invoice is not payable, or its balance changed since it was read',
+  })
   @ApiResponse({ status: 422, description: 'The key was already used for a different request' })
   async recordPayment(
     @Headers('idempotency-key') idempotencyKey: string | undefined,
@@ -233,16 +313,24 @@ export class InvoicingController {
         'This request must carry an Idempotency-Key header.',
       );
     }
-    return this.service.recordPayment(requireOrganizationId(), requireUserId(), body, idempotencyKey);
+    return this.service.recordPayment(
+      requireOrganizationId(),
+      requireUserId(),
+      body,
+      idempotencyKey,
+    );
   }
 
   @Get('payments')
   @HttpCode(HttpStatus.OK)
   @InvoicingModule()
   @RequirePermission('payments.read')
-  @ApiOperation({ summary: 'List the organization\'s payments with their derived status' })
+  @ApiOperation({ summary: "List the organization's payments with their derived status" })
   @ApiResponse({ status: 200, description: 'A page of payments and the whole-selection total' })
-  @ApiResponse({ status: 400, description: 'An unknown sort key, an unknown method, or an inverted date range' })
+  @ApiResponse({
+    status: 400,
+    description: 'An unknown sort key, an unknown method, or an inverted date range',
+  })
   @ApiResponse({ status: 403, description: 'Forbidden (requires payments.read)' })
   async listPayments(
     @Query(new ZodValidationPipe(listPaymentsSchema, 'query')) query: ListPaymentsDto,
@@ -258,7 +346,7 @@ export class InvoicingController {
   @ApiParam({ name: 'id', description: 'Payment UUID' })
   @ApiResponse({ status: 200, description: 'The payment' })
   @ApiResponse({ status: 403, description: 'Forbidden (requires payments.read)' })
-  @ApiResponse({ status: 404, description: 'Not found, including another organization\'s payment' })
+  @ApiResponse({ status: 404, description: "Not found, including another organization's payment" })
   async getPayment(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.getPaymentDetail(requireOrganizationId(), id);
   }
@@ -273,7 +361,7 @@ export class InvoicingController {
   @ApiResponse({ status: 200, description: 'The payment detail with status REVERSED' })
   @ApiResponse({ status: 400, description: 'The reason is missing, or the key is missing' })
   @ApiResponse({ status: 403, description: 'Forbidden (requires payments.reverse)' })
-  @ApiResponse({ status: 404, description: 'Not found, including another organization\'s payment' })
+  @ApiResponse({ status: 404, description: "Not found, including another organization's payment" })
   @ApiResponse({ status: 409, description: 'The payment has already been reversed' })
   @ApiResponse({ status: 422, description: 'The key was already used for a different request' })
   async reversePayment(
@@ -294,6 +382,12 @@ export class InvoicingController {
         'This request must carry an Idempotency-Key header.',
       );
     }
-    return this.service.reversePayment(requireOrganizationId(), requireUserId(), id, body, idempotencyKey);
+    return this.service.reversePayment(
+      requireOrganizationId(),
+      requireUserId(),
+      id,
+      body,
+      idempotencyKey,
+    );
   }
 }

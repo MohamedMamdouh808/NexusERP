@@ -3,6 +3,8 @@ import {
   Catch,
   type ExceptionFilter,
   HttpException,
+  Inject,
+  Optional,
   HttpStatus,
   Logger,
 } from '@nestjs/common';
@@ -15,6 +17,7 @@ import {
 } from '@nexuserp/shared';
 import type { Response } from 'express';
 import { getRequestId } from '../logging/request-context';
+import { ErrorMonitor, redactSecrets } from '../../platform/error-monitoring/error-monitor';
 
 /**
  * The single place a failing response is produced.
@@ -81,7 +84,8 @@ function toValidationDetails(exception: HttpException): ErrorDetail[] {
         return {
           field: path.length > 0 ? path : null,
           code: 'VALIDATION_ERROR',
-          message: message.length > 0 ? message : DEFAULT_ERROR_MESSAGES[ERROR_CODES.VALIDATION_ERROR],
+          message:
+            message.length > 0 ? message : DEFAULT_ERROR_MESSAGES[ERROR_CODES.VALIDATION_ERROR],
         };
       })
       .filter((detail) => detail.message.length > 0);
@@ -111,6 +115,10 @@ function toValidationDetails(exception: HttpException): ErrorDetail[] {
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
+  constructor(
+    @Optional() @Inject(ErrorMonitor) private readonly errorMonitor: ErrorMonitor | null = null,
+  ) {}
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const response = http.getResponse<Response>();
@@ -121,10 +129,23 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (status >= Number(HttpStatus.INTERNAL_SERVER_ERROR)) {
       // The stack lives here and ONLY here (FR-040). It is never returned.
       const request = http.getRequest<{ url?: string }>();
+      const route = request?.url ?? 'unknown route';
+      const name = exception instanceof Error ? exception.name : 'UnknownError';
+      const message = exception instanceof Error ? exception.message : String(exception);
+      const stack = exception instanceof Error ? exception.stack : undefined;
       this.logger.error(
-        `${code} ${status} on ${request?.url ?? 'unknown route'}`,
-        exception instanceof Error ? exception.stack : String(exception),
+        `${code} ${status} on ${route}`,
+        stack ? redactSecrets(stack) : redactSecrets(message),
       );
+      this.errorMonitor?.capture({
+        requestId,
+        status,
+        code,
+        route,
+        name,
+        message: redactSecrets(message),
+        ...(stack ? { stack: redactSecrets(stack) } : {}),
+      });
     }
 
     // FR-031: the user-visible message carries the identifier so a user can quote it.
@@ -244,10 +265,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         typeof response === 'string'
           ? response
           : (response as { message?: unknown } | null)?.message;
-      if (
-        typeof raw === 'string' &&
-        /^[A-Z][A-Za-z0-9 ,'()/-]{0,80} not found\.$/.test(raw)
-      ) {
+      if (typeof raw === 'string' && /^[A-Z][A-Za-z0-9 ,'()/-]{0,80} not found\.$/.test(raw)) {
         return raw;
       }
     }

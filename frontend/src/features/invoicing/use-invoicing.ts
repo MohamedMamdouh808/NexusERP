@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   createInvoiceFromOrder,
@@ -50,7 +50,7 @@ function toError(failure: {
 export const invoiceKeys = ['invoices'] as const;
 export const paymentKeys = ['payments'] as const;
 
-export function useInvoices(query: InvoiceQuery) {
+export function useInvoices(query: InvoiceQuery, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: [...invoiceKeys, query],
     queryFn: async ({ signal }) => {
@@ -58,6 +58,8 @@ export function useInvoices(query: InvoiceQuery) {
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
+    enabled: options?.enabled,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -82,7 +84,7 @@ export interface InvoicableOrderCandidate {
   readonly total: string;
 }
 
-export function useInvoicableOrders() {
+export function useInvoicableOrders(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: [...invoiceKeys, 'invoicable'],
     queryFn: async (): Promise<readonly InvoicableOrderCandidate[]> => {
@@ -93,6 +95,7 @@ export function useInvoicableOrders() {
         ? (body as readonly InvoicableOrderCandidate[])
         : ((body as { items?: readonly InvoicableOrderCandidate[] }).items ?? []);
     },
+    enabled: options?.enabled,
   });
 }
 
@@ -102,20 +105,23 @@ export function useInvoiceForOrder(orderId: string) {
     queryKey: [...invoiceKeys, 'for-order', orderId],
     enabled: orderId !== '',
     queryFn: async ({ signal }) => {
-      const result = await listInvoices({
-        orderId,
-        page: 1,
-        pageSize: 100,
-        sortBy: 'createdAt',
-        sortOrder: 'asc',
-      }, signal);
+      const result = await listInvoices(
+        {
+          orderId,
+          page: 1,
+          pageSize: 100,
+          sortBy: 'createdAt',
+          sortOrder: 'asc',
+        },
+        signal,
+      );
       if (!result.ok) throw toError(result.failure);
       return result.data.items.find((invoice) => invoice.status !== 'VOID') ?? null;
     },
   });
 }
 
-export function usePayments(query: PaymentQuery) {
+export function usePayments(query: PaymentQuery, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: [...paymentKeys, query],
     queryFn: async ({ signal }) => {
@@ -123,6 +129,8 @@ export function usePayments(query: PaymentQuery) {
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
+    enabled: options?.enabled,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -156,6 +164,8 @@ function refresh(client: ReturnType<typeof useQueryClient>) {
   // the customer directory is the contacts domain and does not move.
   client.invalidateQueries({ queryKey: invoiceKeys });
   client.invalidateQueries({ queryKey: paymentKeys });
+  client.invalidateQueries({ queryKey: ['dashboard'] });
+  client.invalidateQueries({ queryKey: ['reports'] });
 }
 
 export function useCreateInvoice() {

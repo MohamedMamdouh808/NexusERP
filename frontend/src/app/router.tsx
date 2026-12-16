@@ -8,50 +8,160 @@ import { AppShell } from '../components/shell/app-shell';
 import { Breadcrumb } from '../components/shell/breadcrumb';
 import { PageHeader } from '../components/shell/page-header';
 import { SessionGate } from '../features/auth/session-gate';
-import { HealthPanel } from '../features/health/health-panel';
 
-const LoginPage = lazy(() => import('../features/auth/login-page').then((m) => ({ default: m.LoginPage })));
-const RegisterPage = lazy(() => import('../features/auth/register-page').then((m) => ({ default: m.RegisterPage })));
-const ProfilePage = lazy(() => import('../features/profile/profile-page').then((m) => ({ default: m.ProfilePage })));
-const OverviewPage = lazy(() => import('../features/overview/dashboard-page').then((m) => ({ default: m.OverviewPage })));
-const ProductsPage = lazy(() => import('../features/products/products-page').then((m) => ({ default: m.ProductsPage })));
-const ProductNewPage = lazy(() => import('../features/products/product-new-page').then((m) => ({ default: m.ProductNewPage })));
-const ProductEditPage = lazy(() => import('../features/products/product-edit-page').then((m) => ({ default: m.ProductEditPage })));
-const ProductDetailPage = lazy(() => import('../features/products/product-detail-page').then((m) => ({ default: m.ProductDetailPage })));
-const ContactsPage = lazy(() => import('../features/contacts/contacts-page').then((m) => ({ default: m.ContactsPage })));
-const ContactNewPage = lazy(() => import('../features/contacts/contact-new-page').then((m) => ({ default: m.ContactNewPage })));
-const ContactEditPage = lazy(() => import('../features/contacts/contact-edit-page').then((m) => ({ default: m.ContactEditPage })));
-const ContactDetailPage = lazy(() => import('../features/contacts/contact-detail-page').then((m) => ({ default: m.ContactDetailPage })));
-const InventoryPage = lazy(() => import('../features/inventory/inventory-page').then((m) => ({ default: m.InventoryPage })));
-const PurchasingPage = lazy(() => import('../features/purchasing/purchasing-page').then((m) => ({ default: m.PurchasingPage })));
-const PurchaseOrderNewPage = lazy(() => import('../features/purchasing/order-new-page').then((m) => ({ default: m.OrderNewPage })));
-const PurchaseOrderEditPage = lazy(() => import('../features/purchasing/order-edit-page').then((m) => ({ default: m.OrderEditPage })));
-const PurchaseOrderDetailPage = lazy(() => import('../features/purchasing/order-detail-page').then((m) => ({ default: m.OrderDetailPage })));
-const SalesPage = lazy(() => import('../features/sales/sales-page').then((m) => ({ default: m.SalesPage })));
-const SalesOrderNewPage = lazy(() => import('../features/sales/order-new-page').then((m) => ({ default: m.OrderNewPage })));
-const SalesOrderEditPage = lazy(() => import('../features/sales/order-edit-page').then((m) => ({ default: m.OrderEditPage })));
-const SalesOrderDetailPage = lazy(() => import('../features/sales/order-detail-page').then((m) => ({ default: m.OrderDetailPage })));
-const InvoicingPage = lazy(() => import('../features/invoicing/invoicing-page').then((m) => ({ default: m.InvoicingPage })));
-const InvoiceDetailPage = lazy(() => import('../features/invoicing/invoice-detail-page').then((m) => ({ default: m.InvoiceDetailPage })));
-const PaymentFormPage = lazy(() => import('../features/invoicing/payment-form-page').then((m) => ({ default: m.PaymentFormPage })));
-const PaymentDetailPage = lazy(() => import('../features/invoicing/payment-detail-page').then((m) => ({ default: m.PaymentDetailPage })));
-const OrganizationPage = lazy(() => import('../features/administration/organization-page').then((m) => ({ default: m.OrganizationPage })));
-const UsersPage = lazy(() => import('../features/administration/users-page').then((m) => ({ default: m.UsersPage })));
-const RoleDetailPage = lazy(() => import('../features/administration/role-detail-page').then((m) => ({ default: m.RoleDetailPage })));
-const AuditLogPage = lazy(() => import('../features/administration/audit-log-page').then((m) => ({ default: m.AuditLogPage })));
-const ReportsPage = lazy(() => import('../features/reports/reports-page').then((m) => ({ default: m.ReportsPage })));
-const StockOnHandPage = lazy(() => import('../features/reports/stock-on-hand-page').then((m) => ({ default: m.StockOnHandPage })));
-const StockMovementsPage = lazy(() => import('../features/reports/stock-movements-page').then((m) => ({ default: m.StockMovementsPage })));
-const OutstandingInvoicesPage = lazy(() => import('../features/reports/outstanding-invoices-page').then((m) => ({ default: m.OutstandingInvoicesPage })));
-const DocumentStatusesPage = lazy(() => import('../features/reports/document-statuses-page').then((m) => ({ default: m.DocumentStatusesPage })));
-const StockReconciliationPage = lazy(() => import('../features/reports/stock-reconciliation-page').then((m) => ({ default: m.StockReconciliationPage })));
+const HealthPanel = lazy(() =>
+  import('../features/health/health-panel').then((m) => ({ default: m.HealthPanel })),
+);
+
+const LoginPage = lazy(() =>
+  import('../features/auth/login-page').then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('../features/auth/register-page').then((m) => ({ default: m.RegisterPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('../features/auth/forgot-password-page').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('../features/auth/reset-password-page').then((m) => ({ default: m.ResetPasswordPage })),
+);
+const AcceptInvitationPage = lazy(() =>
+  import('../features/auth/accept-invitation-page').then((m) => ({
+    default: m.AcceptInvitationPage,
+  })),
+);
+const InvitationsPage = lazy(() =>
+  import('../features/administration/invitations-page').then((m) => ({
+    default: m.InvitationsPage,
+  })),
+);
+const ProfilePage = lazy(() =>
+  import('../features/profile/profile-page').then((m) => ({ default: m.ProfilePage })),
+);
+const OverviewPage = lazy(() =>
+  import('../features/overview/dashboard-page').then((m) => ({ default: m.OverviewPage })),
+);
+const ProductsPage = lazy(() =>
+  import('../features/products/products-page').then((m) => ({ default: m.ProductsPage })),
+);
+const ProductNewPage = lazy(() =>
+  import('../features/products/product-new-page').then((m) => ({ default: m.ProductNewPage })),
+);
+const ProductEditPage = lazy(() =>
+  import('../features/products/product-edit-page').then((m) => ({ default: m.ProductEditPage })),
+);
+const ProductDetailPage = lazy(() =>
+  import('../features/products/product-detail-page').then((m) => ({
+    default: m.ProductDetailPage,
+  })),
+);
+const ContactsPage = lazy(() =>
+  import('../features/contacts/contacts-page').then((m) => ({ default: m.ContactsPage })),
+);
+const ContactNewPage = lazy(() =>
+  import('../features/contacts/contact-new-page').then((m) => ({ default: m.ContactNewPage })),
+);
+const ContactEditPage = lazy(() =>
+  import('../features/contacts/contact-edit-page').then((m) => ({ default: m.ContactEditPage })),
+);
+const ContactDetailPage = lazy(() =>
+  import('../features/contacts/contact-detail-page').then((m) => ({
+    default: m.ContactDetailPage,
+  })),
+);
+const InventoryPage = lazy(() =>
+  import('../features/inventory/inventory-page').then((m) => ({ default: m.InventoryPage })),
+);
+const PurchasingPage = lazy(() =>
+  import('../features/purchasing/purchasing-page').then((m) => ({ default: m.PurchasingPage })),
+);
+const PurchaseOrderNewPage = lazy(() =>
+  import('../features/purchasing/order-new-page').then((m) => ({ default: m.OrderNewPage })),
+);
+const PurchaseOrderEditPage = lazy(() =>
+  import('../features/purchasing/order-edit-page').then((m) => ({ default: m.OrderEditPage })),
+);
+const PurchaseOrderDetailPage = lazy(() =>
+  import('../features/purchasing/order-detail-page').then((m) => ({ default: m.OrderDetailPage })),
+);
+const SalesPage = lazy(() =>
+  import('../features/sales/sales-page').then((m) => ({ default: m.SalesPage })),
+);
+const SalesOrderNewPage = lazy(() =>
+  import('../features/sales/order-new-page').then((m) => ({ default: m.OrderNewPage })),
+);
+const SalesOrderEditPage = lazy(() =>
+  import('../features/sales/order-edit-page').then((m) => ({ default: m.OrderEditPage })),
+);
+const SalesOrderDetailPage = lazy(() =>
+  import('../features/sales/order-detail-page').then((m) => ({ default: m.OrderDetailPage })),
+);
+const InvoicingPage = lazy(() =>
+  import('../features/invoicing/invoicing-page').then((m) => ({ default: m.InvoicingPage })),
+);
+const InvoiceDetailPage = lazy(() =>
+  import('../features/invoicing/invoice-detail-page').then((m) => ({
+    default: m.InvoiceDetailPage,
+  })),
+);
+const PaymentFormPage = lazy(() =>
+  import('../features/invoicing/payment-form-page').then((m) => ({ default: m.PaymentFormPage })),
+);
+const PaymentDetailPage = lazy(() =>
+  import('../features/invoicing/payment-detail-page').then((m) => ({
+    default: m.PaymentDetailPage,
+  })),
+);
+const OrganizationPage = lazy(() =>
+  import('../features/administration/organization-page').then((m) => ({
+    default: m.OrganizationPage,
+  })),
+);
+const UsersPage = lazy(() =>
+  import('../features/administration/users-page').then((m) => ({ default: m.UsersPage })),
+);
+const RoleDetailPage = lazy(() =>
+  import('../features/administration/role-detail-page').then((m) => ({
+    default: m.RoleDetailPage,
+  })),
+);
+const AuditLogPage = lazy(() =>
+  import('../features/administration/audit-log-page').then((m) => ({ default: m.AuditLogPage })),
+);
+const ReportsPage = lazy(() =>
+  import('../features/reports/reports-page').then((m) => ({ default: m.ReportsPage })),
+);
+const StockOnHandPage = lazy(() =>
+  import('../features/reports/stock-on-hand-page').then((m) => ({ default: m.StockOnHandPage })),
+);
+const StockMovementsPage = lazy(() =>
+  import('../features/reports/stock-movements-page').then((m) => ({
+    default: m.StockMovementsPage,
+  })),
+);
+const OutstandingInvoicesPage = lazy(() =>
+  import('../features/reports/outstanding-invoices-page').then((m) => ({
+    default: m.OutstandingInvoicesPage,
+  })),
+);
+const DocumentStatusesPage = lazy(() =>
+  import('../features/reports/document-statuses-page').then((m) => ({
+    default: m.DocumentStatusesPage,
+  })),
+);
+const StockReconciliationPage = lazy(() =>
+  import('../features/reports/stock-reconciliation-page').then((m) => ({
+    default: m.StockReconciliationPage,
+  })),
+);
 
 // Use Vite's mode rather than NODE_ENV here. Hosting providers may inject a
 // non-production NODE_ENV during a production-mode build; MODE remains tied to
 // the selected Vite mode and keeps the development-only route out of deploys.
-const DevGallery = import.meta.env.MODE === 'development'
-  ? lazy(() => import('../dev/gallery/gallery-route').then((m) => ({ default: m.GalleryRoute })))
-  : null;
+const DevGallery =
+  import.meta.env.MODE === 'development'
+    ? lazy(() => import('../dev/gallery/gallery-route').then((m) => ({ default: m.GalleryRoute })))
+    : null;
 
 /**
  * A shell route: the authenticated shell behind the session gate, with the
@@ -64,9 +174,7 @@ function shell(children: ReactNode): ReactNode {
     <SessionGate>
       <AppShell>
         <Breadcrumb />
-        <Suspense fallback={<RouteLoading />}>
-          {children}
-        </Suspense>
+        <Suspense fallback={<RouteLoading />}>{children}</Suspense>
       </AppShell>
     </SessionGate>
   );
@@ -74,7 +182,11 @@ function shell(children: ReactNode): ReactNode {
 
 function RouteLoading() {
   const { t } = useTranslation();
-  return <div role="status" aria-live="polite">{t('common.loading')}</div>;
+  return (
+    <div role="status" aria-live="polite">
+      {t('common.loading.generic')}
+    </div>
+  );
 }
 
 function publicRoute(children: ReactNode): ReactNode {
@@ -87,7 +199,9 @@ function HealthRoute() {
   return (
     <>
       <PageHeader title={t('health.title')} />
-      <HealthPanel />
+      <Suspense fallback={<RouteLoading />}>
+        <HealthPanel />
+      </Suspense>
     </>
   );
 }
@@ -99,6 +213,9 @@ function HealthRoute() {
 export const routes: RouteObject[] = [
   { path: '/login', element: publicRoute(<LoginPage />) },
   { path: '/register', element: publicRoute(<RegisterPage />) },
+  { path: '/forgot-password', element: publicRoute(<ForgotPasswordPage />) },
+  { path: '/reset-password', element: publicRoute(<ResetPasswordPage />) },
+  { path: '/accept-invitation', element: publicRoute(<AcceptInvitationPage />) },
   { path: '/', element: shell(<OverviewPage />) },
   { path: '/health', element: shell(<HealthRoute />) },
   ...(DevGallery
@@ -143,6 +260,7 @@ export const routes: RouteObject[] = [
   { path: '/invoicing/:id', element: shell(<InvoiceDetailPage />) },
   { path: '/settings/organization', element: shell(<OrganizationPage />) },
   { path: '/users', element: shell(<UsersPage />) },
+  { path: '/users/invitations', element: shell(<InvitationsPage />) },
   { path: '/users/roles', element: shell(<UsersPage />) },
   { path: '/users/roles/:id', element: shell(<RoleDetailPage />) },
   { path: '/audit-log', element: shell(<AuditLogPage />) },

@@ -88,13 +88,13 @@ export function DashboardKpiCard({
       <span className="dashboard-kpi__body">
         <span className="dashboard-kpi__label">{kpi.label}</span>
         <span className="dashboard-kpi__figure">
-          <strong className="dashboard-kpi__value">{text}</strong>
           {code !== '' && <span className="dashboard-kpi__currency">{code}</span>}
+          <strong className="dashboard-kpi__value">{text}</strong>
         </span>
         {hasChange ? (
           <span className={`dashboard-kpi__change ${isGood ? 'is-good' : 'is-bad'}`}>
             <span aria-hidden="true">{negative ? '↓' : '↑'}</span>
-            <span>{t(negative ? 'dashboard.kpi.decreased' : 'dashboard.kpi.increased', { amount: kpi.unit === 'money' ? formatMoneyLocalized(change, currency, 2) : change })}</span>
+            <span>{t(negative ? 'dashboard.kpi.decreased' : 'dashboard.kpi.increased', { amount: kpi.unit === 'money' ? formatMoneyLocalized(negative ? change.replace(/^-/, '') : change, currency, 2) : (negative ? change.replace(/^-/, '') : change) })}</span>
             <span className="sr-only">{isGood ? t('dashboard.kpi.goodDirection') : t('dashboard.kpi.badDirection')}</span>
           </span>
         ) : (

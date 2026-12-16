@@ -21,3 +21,6 @@ export function createQueryClient(): QueryClient {
     },
   });
 }
+
+/** Shared application QueryClient instance cleared on sign-out and org switch. */
+export const appQueryClient = createQueryClient();

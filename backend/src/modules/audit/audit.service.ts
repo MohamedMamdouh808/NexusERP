@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   TransactionService,
   type TransactionClient,
 } from '../../platform/transaction/transaction.service';
-import { Prisma } from '@prisma/client';
+import { Prisma, type AuditLog } from '@prisma/client';
 import { createHash } from 'node:crypto';
 
 /**
@@ -57,8 +57,12 @@ export class AuditService {
           : {}),
         ...(params.clientAddress !== undefined ? { clientAddress: params.clientAddress } : {}),
         ...(params.reasonCode !== undefined ? { reasonCode: params.reasonCode } : {}),
-        ...(params.unknownAccountHash !== undefined ? { unknownAccountHash: params.unknownAccountHash } : {}),
-        ...(params.unknownAccountMarker !== undefined ? { unknownAccountMarker: params.unknownAccountMarker } : {}),
+        ...(params.unknownAccountHash !== undefined
+          ? { unknownAccountHash: params.unknownAccountHash }
+          : {}),
+        ...(params.unknownAccountMarker !== undefined
+          ? { unknownAccountMarker: params.unknownAccountMarker }
+          : {}),
       },
     });
   }
@@ -144,6 +148,63 @@ export class AuditService {
     await tx.auditLog.create({ data });
   }
 
+  /** CSV export of filtered audit entries. No secrets; formula-injection safe; organization-scoped; capped. */
+  async exportCsv(params: {
+    organizationId: string;
+    from?: Date;
+    to?: Date;
+    userId?: string;
+    action?: string;
+    recordType?: string;
+    recordId?: string;
+  }): Promise<string> {
+    const tx: TransactionClient = this.transaction.getClient();
+    const where: Prisma.AuditLogWhereInput = { organizationId: params.organizationId };
+    if (params.from || params.to) {
+      where.createdAt = {};
+      if (params.from) where.createdAt.gte = params.from;
+      if (params.to) where.createdAt.lte = params.to;
+    }
+    if (params.userId) where.userId = params.userId;
+    if (params.action) where.action = params.action;
+    if (params.recordType) where.recordType = params.recordType;
+    if (params.recordId) where.recordId = params.recordId;
+
+    const entries = await tx.auditLog.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 10000,
+    });
+
+    const header = [
+      'id',
+      'organizationId',
+      'userId',
+      'action',
+      'recordType',
+      'recordId',
+      'before',
+      'after',
+      'clientAddress',
+      'reasonCode',
+      'createdAt',
+    ];
+    const rows = entries.map((e) => [
+      e.id,
+      e.organizationId ?? '',
+      e.userId ?? '',
+      e.action,
+      e.recordType,
+      e.recordId ?? '',
+      JSON.stringify(e.before ?? null),
+      JSON.stringify(e.after ?? null),
+      e.clientAddress ?? '',
+      e.reasonCode ?? '',
+      e.createdAt.toISOString(),
+    ]);
+    return [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  }
+
   /**
    * List audit entries for the active organization, with filters and paging.
    * Organization-less entries (NULL organization_id) can never match (FR-020/SC-013).
@@ -184,29 +245,79 @@ export class AuditService {
         orderBy: { createdAt: 'desc' },
         skip,
         take: pageSize,
+        relationLoadStrategy: 'join',
+        include: {
+          user: {
+            select: {
+              email: true,
+              memberships: {
+                where: { organizationId: params.organizationId },
+                select: { name: true },
+              },
+            },
+          },
+        },
       }),
       tx.auditLog.count({ where }),
     ]);
 
     return {
-      entries: entries.map((e) => ({
-        id: e.id,
-        organizationId: e.organizationId,
-        userId: e.userId,
-        action: e.action,
-        recordType: e.recordType,
-        recordId: e.recordId,
-        before: e.before,
-        after: e.after,
-        clientAddress: e.clientAddress,
-        reasonCode: e.reasonCode,
-        unknownAccountHash: e.unknownAccountHash,
-        unknownAccountMarker: e.unknownAccountMarker,
-        createdAt: e.createdAt,
-      })),
+      entries: entries.map((e) => toAuditEntry(e)),
       total,
       page,
       pageSize,
     };
   }
+
+  /** Single audit entry by its own id. Organization-less entries never match; other-tenant -> 404. */
+  async getById(params: { organizationId: string; id: string }) {
+    const tx: TransactionClient = this.transaction.getClient();
+    const entry = await tx.auditLog.findFirst({
+      where: { id: params.id, organizationId: params.organizationId },
+      relationLoadStrategy: 'join',
+      include: {
+        user: {
+          select: {
+            email: true,
+            memberships: {
+              where: { organizationId: params.organizationId },
+              select: { name: true },
+            },
+          },
+        },
+      },
+    });
+    if (!entry) throw new NotFoundException('Audit entry not found.');
+    return toAuditEntry(entry);
+  }
+}
+
+type AuditLogWithUser = AuditLog & {
+  user?: { email: string | null; memberships: readonly { name: string | null }[] } | null;
+};
+
+function toAuditEntry(e: AuditLogWithUser) {
+  const membershipName = e.user?.memberships?.[0]?.name;
+  return {
+    id: e.id,
+    organizationId: e.organizationId,
+    userId: e.userId,
+    userName: membershipName ?? e.user?.email ?? null,
+    action: e.action,
+    recordType: e.recordType,
+    recordId: e.recordId,
+    before: e.before,
+    after: e.after,
+    clientAddress: e.clientAddress,
+    reasonCode: e.reasonCode,
+    unknownAccountHash: e.unknownAccountHash,
+    unknownAccountMarker: e.unknownAccountMarker,
+    createdAt: e.createdAt,
+  };
+}
+
+/** CSV cell. Neutralize formula injection; no secrets. */
+function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
 }

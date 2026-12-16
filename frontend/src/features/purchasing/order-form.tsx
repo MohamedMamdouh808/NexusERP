@@ -4,6 +4,9 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Button, Input, LineItemsEditor, Select, Textarea, ToastStack, useToasts } from '../../components/ui';
+import { QuickScanModal, useHardwareScanner } from '../../components/codes';
+import { getProductByCode, type Product } from '../../services/products-client';
+import { parseScannedCode } from '@nexuserp/shared';
 import type { LineField, LineEditorLine } from '../../components/ui';
 import { addQuantities, compareQuantities, multiplyQuantities } from '../../lib/quantity';
 import { useCreatePurchaseOrder, useUpdatePurchaseOrder } from './use-purchasing';
@@ -76,7 +79,48 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
   );
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scannedExtra, setScannedExtra] = useState<readonly Product[]>([]);
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+
+  function addScannedProduct(product: Product) {
+    if (product.isArchived) {
+      pushToast('failure', t('products.codes.archivedScanBlocked', { name: product.name }));
+      return;
+    }
+    setScannedExtra((prev) => (prev.some((p) => p.id === product.id) ? prev : [...prev, product]));
+    setForm((prev) => {
+      const idx = prev.lines.findIndex((line) => line.productId === product.id);
+      if (idx >= 0) {
+        const current = prev.lines[idx]!;
+        const nextQty = addQuantities(current.quantity || '0', '1');
+        return {
+          ...prev,
+          lines: prev.lines.map((line, i) => (i === idx ? { ...line, quantity: nextQty } : line)),
+        };
+      }
+      return {
+        ...prev,
+        lines: [
+          ...prev.lines,
+          { productId: product.id, quantity: '1', unitCost: product.purchasePrice },
+        ],
+      };
+    });
+    pushToast('success', t('products.codes.scannedAddedToast', { name: product.name }));
+  }
+
+  useHardwareScanner({
+    enabled: !scanOpen,
+    onScan: (raw) => {
+      const parsed = parseScannedCode(raw);
+      const code = parsed?.kind === 'product' ? parsed.code : raw;
+      void getProductByCode(code).then((res) => {
+        if (res.ok) addScannedProduct(res.data);
+        else pushToast('failure', t('common.codes.notFound', { code }));
+      });
+    },
+  });
 
   const createMutation = useCreatePurchaseOrder();
   const updateMutation = useUpdatePurchaseOrder();
@@ -297,6 +341,13 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="order-form" noValidate>
+      <QuickScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        mode="product"
+        title={t('products.codes.scanToAdd')}
+        onProductResolved={addScannedProduct}
+      />
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       <div className="order-form__header-fields">
@@ -354,9 +405,19 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
         />
       </div>
 
+      <div className="order-scan-bar">
+        <Button type="button" variant="secondary" onClick={() => setScanOpen(true)}>
+          {t('products.codes.scanToAdd')}
+        </Button>
+        <span className="form-help-text">{t('products.codes.handheldScannerReady')}</span>
+      </div>
+
       <LineItemsEditor
         lines={form.lines.map(asLineEditorLine)}
-        productOptions={products.map((product) => ({ value: product.id, label: `${product.sku} — ${product.name}` }))}
+        productOptions={[
+          ...products,
+          ...scannedExtra.filter((extra) => !products.some((p) => p.id === extra.id)),
+        ].map((product) => ({ value: product.id, label: `${product.sku} — ${product.name}` }))}
         priceLabel={t('purchasing.form.unitCostLabel')}
         quantityHelpText={t('purchasing.form.quantityHelp')}
         priceHelpText={t('purchasing.form.unitCostHelp')}

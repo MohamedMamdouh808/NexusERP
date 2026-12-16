@@ -6,6 +6,9 @@ import { PRODUCT_PERMISSIONS } from '@nexuserp/shared';
 
 import { PageHeader } from '../../components/shell/page-header';
 import { Button, Card, ErrorState, Input, Select } from '../../components/ui';
+import { QuickScanModal } from '../../components/codes';
+import { generateProductBarcode } from '../../services/products-client';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { hasPermission, useSession } from '../../services/auth-session';
 import {
   useCategories,
@@ -31,6 +34,7 @@ import {
 interface FormState {
   name: string;
   sku: string;
+  barcode: string;
   categoryId: string;
   unitId: string;
   purchasePrice: string;
@@ -41,6 +45,7 @@ interface FormState {
 interface FormErrors {
   name?: string;
   sku?: string;
+  barcode?: string;
   purchasePrice?: string;
   sellingPrice?: string;
   lowStockThreshold?: string;
@@ -51,6 +56,7 @@ interface FormErrors {
 const EMPTY: FormState = {
   name: '',
   sku: '',
+  barcode: '',
   categoryId: '',
   unitId: '',
   purchasePrice: '',
@@ -75,10 +81,25 @@ export function ProductNewPage() {
   const [serverError, setServerError] = useState<{ message: string; requestId: string } | null>(null);
   const [newCategory, setNewCategory] = useState('');
   const [newUnit, setNewUnit] = useState({ name: '', abbreviation: '' });
+  const [scanOpen, setScanOpen] = useState(false);
+  const [generatingBarcode, setGeneratingBarcode] = useState(false);
+
+  async function handleGenerateBarcode() {
+    setGeneratingBarcode(true);
+    const result = await generateProductBarcode();
+    setGeneratingBarcode(false);
+    if (result.ok) {
+      update({ barcode: result.data.barcode });
+    }
+  }
 
   // The advisory notice: another product with the same name. It is advice, not
   // a refusal, so it is looked up rather than learned from a failure.
-  const sameNamed = useProducts({ search: form.name.trim() || undefined, page: 1, pageSize: 5 });
+  const debouncedName = useDebouncedValue(form.name.trim());
+  const sameNamed = useProducts(
+    { search: debouncedName || undefined, page: 1, pageSize: 5 },
+    { enabled: debouncedName.length > 0 },
+  );
   const duplicateName = useMemo(() => {
     const name = form.name.trim().toLowerCase();
     if (name.length === 0) return undefined;
@@ -152,6 +173,7 @@ export function ProductNewPage() {
       {
         name: form.name.trim(),
         sku: form.sku.trim(),
+        ...(form.barcode.trim().length > 0 ? { barcode: form.barcode.trim() } : {}),
         categoryId: form.categoryId,
         unitId: form.unitId,
         purchasePrice: form.purchasePrice.trim(),
@@ -246,6 +268,30 @@ export function ProductNewPage() {
               onChange={(event) => update({ sku: event.target.value })}
               required
             />
+            <div className="barcode-field-row">
+              <Input
+                id="barcode"
+                label={t('products.fields.barcode')}
+                value={form.barcode}
+                error={errors.barcode}
+                placeholder={t('products.codes.barcodePlaceholder')}
+                onChange={(event) => update({ barcode: event.target.value })}
+              />
+              <div className="barcode-field-row__actions">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={generatingBarcode}
+                  disabled={generatingBarcode}
+                  onClick={() => void handleGenerateBarcode()}
+                >
+                  {t('products.codes.autoGenerate')}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => setScanOpen(true)}>
+                  {t('products.codes.scan')}
+                </Button>
+              </div>
+            </div>
           </fieldset>
 
           <fieldset className="contact-form__section">
@@ -375,6 +421,13 @@ export function ProductNewPage() {
           </div>
         </form>
       </Card>
+      <QuickScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        mode="raw"
+        title={t('products.codes.scanBarcodeTitle')}
+        onRawScanned={(code) => update({ barcode: code })}
+      />
     </section>
   );
 }

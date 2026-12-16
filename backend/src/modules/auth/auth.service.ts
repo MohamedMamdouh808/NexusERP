@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import {
@@ -13,6 +9,7 @@ import { extendRequestContext } from '../../common/logging/request-context';
 import type { RequestIdentity } from './request-identity.service';
 import { AccessControlService } from '../access-control/access-control.service';
 import { AuditService } from '../audit/audit.service';
+import { EmailService } from '../../platform/mail/email.service';
 import { hash as argon2Hash, verify as argon2Verify } from 'argon2';
 import { AppException } from '../../common/errors/all-exceptions.filter';
 import { ERROR_CODES } from '@nexuserp/shared';
@@ -35,6 +32,7 @@ export class AuthService {
     private readonly transaction: TransactionService,
     private readonly accessControl: AccessControlService,
     private readonly audit: AuditService,
+    private readonly email: EmailService,
   ) {}
 
   /**
@@ -49,12 +47,16 @@ export class AuthService {
     organizationName?: string,
     currencyCode?: string,
   ) {
+    // Compute Argon2id hash before opening the DB transaction so CPU work
+    // never holds a pooled connection or transaction lock.
+    const passwordHash = await this.hashPassword(password);
+
     return this.transaction.runInTransaction(async (tx) => {
       // 1. Create user with Argon2id-hashed password
       const user = await tx.user.create({
         data: {
           email,
-          passwordHash: await this.hashPassword(password),
+          passwordHash,
         },
       });
 
@@ -93,10 +95,25 @@ export class AuthService {
       });
 
       // 4. Create Administrator membership and link it to the Administrator role
+      const badgeSeq = await tx.documentSequence.upsert({
+        where: {
+          organizationId_name: { organizationId: organization.id, name: 'USER_BADGE' },
+        },
+        create: {
+          organizationId: organization.id,
+          name: 'USER_BADGE',
+          currentValue: 1,
+        },
+        update: { currentValue: { increment: 1 } },
+        select: { currentValue: true },
+      });
+      const badgeCode = `USR-${String(badgeSeq.currentValue).padStart(6, '0')}`;
+
       const membership = await tx.membership.create({
         data: {
           userId: user.id,
           organizationId: organization.id,
+          badgeCode,
           isActive: true,
         },
       });
@@ -279,11 +296,7 @@ export class AuthService {
    * from the session context (FR-004).
    */
   async me(userId: string, membershipId: string, identity?: RequestIdentity) {
-    if (
-      identity &&
-      identity.userId === userId &&
-      identity.membershipId === membershipId
-    ) {
+    if (identity && identity.userId === userId && identity.membershipId === membershipId) {
       return {
         user: {
           id: identity.user.id,
@@ -293,6 +306,7 @@ export class AuthService {
         membership: {
           id: identity.membership.id,
           name: identity.membership.name,
+          badgeCode: identity.membership.badgeCode,
           version: identity.membership.version,
           roles: identity.roles.map((role) => ({
             id: role.id,
@@ -348,6 +362,7 @@ export class AuthService {
         // membership, not to the account, so the dashboard can greet a member
         // without asking for a permission the member may not hold.
         name: membership.name,
+        badgeCode: membership.badgeCode,
         version: membership.version,
         roles: membershipRoles.map((mr) => ({
           id: mr.role.id,
@@ -393,7 +408,17 @@ export class AuthService {
         throw new AppException(ERROR_CODES.NOT_FOUND, [], 'Membership not found.');
       }
       if (membership.version !== version) {
-        throw new AppException(ERROR_CODES.STALE_VERSION, [{ field: 'version', code: 'STALE_VERSION', message: `This member changed since you opened it (it is now version ${membership.version}). Reload and try again.` }], 'Stale version.');
+        throw new AppException(
+          ERROR_CODES.STALE_VERSION,
+          [
+            {
+              field: 'version',
+              code: 'STALE_VERSION',
+              message: `This member changed since you opened it (it is now version ${membership.version}). Reload and try again.`,
+            },
+          ],
+          'Stale version.',
+        );
       }
       const before = { name: membership.name };
       const updated = await tx.membership.update({
@@ -420,11 +445,7 @@ export class AuthService {
    * Switches the active organization for the user's session (FR-005).
    * Refuses if the user is not a member of the target organization.
    */
-  async switchOrganization(
-    userId: string,
-    membershipId: string,
-    targetOrganizationId: string,
-  ) {
+  async switchOrganization(userId: string, membershipId: string, targetOrganizationId: string) {
     const membership = await this.prisma.membership.findUnique({
       where: { id: membershipId },
     });
@@ -543,40 +564,51 @@ export class AuthService {
     newPassword: string;
     sessionId: string;
   }) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { id: true, email: true, passwordHash: true },
+    });
+
+    if (!user) {
+      throw new AppException(ERROR_CODES.NOT_FOUND, [], 'User not found.');
+    }
+
+    // 1. Verify current password outside the write transaction (wrong → 400 INVALID_CURRENT_PASSWORD, never 401)
+    const isValid = await argon2Verify(user.passwordHash, params.currentPassword);
+    if (!isValid) {
+      await this.recordFailedVerification(user.email);
+      await this.checkFailedVerificationLimit(user.email);
+      throw new AppException(
+        ERROR_CODES.INVALID_CURRENT_PASSWORD,
+        [],
+        'The current password is incorrect.',
+      );
+    }
+
+    // 2. Validate new password: differs from current, not the email
+    if (params.newPassword === params.currentPassword) {
+      throw new AppException(ERROR_CODES.VALIDATION_ERROR, [
+        {
+          field: 'newPassword',
+          code: 'VALIDATION_ERROR',
+          message: 'New password must differ from the current password.',
+        },
+      ]);
+    }
+    if (params.newPassword.toLowerCase() === user.email.toLowerCase()) {
+      throw new AppException(ERROR_CODES.VALIDATION_ERROR, [
+        {
+          field: 'newPassword',
+          code: 'VALIDATION_ERROR',
+          message: 'New password must not equal your email address.',
+        },
+      ]);
+    }
+
+    // 3. Pre-hash outside the transaction so Argon2id CPU time does not hold locks
+    const passwordHash = await argon2Hash(params.newPassword);
+
     return this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({
-        where: { id: params.userId },
-        select: { id: true, email: true, passwordHash: true },
-      });
-
-      if (!user) {
-        throw new AppException(ERROR_CODES.NOT_FOUND, [], 'User not found.');
-      }
-
-      // 1. Verify current password (wrong → 400 INVALID_CURRENT_PASSWORD, never 401)
-      const isValid = await argon2Verify(user.passwordHash, params.currentPassword);
-      if (!isValid) {
-        await this.recordFailedVerification(user.email);
-        await this.checkFailedVerificationLimit(user.email);
-        throw new AppException(ERROR_CODES.INVALID_CURRENT_PASSWORD, [], 'The current password is incorrect.');
-      }
-
-      // 2. Validate new password: differs from current, not the email
-      if (params.newPassword === params.currentPassword) {
-        throw new AppException(
-          ERROR_CODES.VALIDATION_ERROR,
-          [{ field: 'newPassword', code: 'VALIDATION_ERROR', message: 'New password must differ from the current password.' }],
-        );
-      }
-      if (params.newPassword.toLowerCase() === user.email.toLowerCase()) {
-        throw new AppException(
-          ERROR_CODES.VALIDATION_ERROR,
-          [{ field: 'newPassword', code: 'VALIDATION_ERROR', message: 'New password must not equal your email address.' }],
-        );
-      }
-
-      // 3. Update hash, clear flag
-      const passwordHash = await argon2Hash(params.newPassword);
       await tx.user.update({
         where: { id: params.userId },
         data: { passwordHash, mustChangePassword: false },
@@ -629,10 +661,7 @@ export class AuthService {
    * Throws 400 INVALID_CURRENT_PASSWORD (never 401) on wrong password.
    * Throws 429 with Retry-After when the rate limit is exceeded.
    */
-  async verifyCurrentPassword(params: {
-    userId: string;
-    currentPassword: string;
-  }): Promise<void> {
+  async verifyCurrentPassword(params: { userId: string; currentPassword: string }): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: params.userId },
       select: { id: true, email: true, passwordHash: true },
@@ -646,7 +675,11 @@ export class AuthService {
     if (!isValid) {
       await this.recordFailedVerification(user.email);
       await this.checkFailedVerificationLimit(user.email);
-      throw new AppException(ERROR_CODES.INVALID_CURRENT_PASSWORD, [], 'The current password is incorrect.');
+      throw new AppException(
+        ERROR_CODES.INVALID_CURRENT_PASSWORD,
+        [],
+        'The current password is incorrect.',
+      );
     }
   }
 
@@ -701,7 +734,9 @@ export class AuthService {
         select: { createdAt: true },
       });
       const retryAfterSeconds = oldest
-        ? Math.ceil((oldest.createdAt.getTime() + AuthService.FAILURE_WINDOW_MS - Date.now()) / 1000)
+        ? Math.ceil(
+            (oldest.createdAt.getTime() + AuthService.FAILURE_WINDOW_MS - Date.now()) / 1000,
+          )
         : AuthService.FAILURE_WINDOW_MS / 1000;
       const waitSeconds = Math.max(1, retryAfterSeconds);
       throw new AppException(
@@ -761,9 +796,7 @@ export class AuthService {
 
       const retryAfterSeconds = oldest
         ? Math.ceil(
-            (oldest.createdAt.getTime() + AuthService.FAILURE_WINDOW_MS -
-              Date.now()) /
-              1000,
+            (oldest.createdAt.getTime() + AuthService.FAILURE_WINDOW_MS - Date.now()) / 1000,
           )
         : AuthService.FAILURE_WINDOW_MS / 1000;
 
@@ -822,6 +855,131 @@ export class AuthService {
   /** Generates a CSRF token (not stored; validated on state-changing requests). */
   private generateCsrfToken(): string {
     return randomBytes(32).toString('hex');
+  }
+
+  // -----------------------------------------------------------------------
+  // Password reset (Feature 020 Phase 1)
+  // -----------------------------------------------------------------------
+
+  private static readonly RESET_WINDOW_MS = 15 * 60 * 1000;
+  private static readonly MAX_RESET_PER_EMAIL = 5;
+  private static readonly MAX_RESET_PER_IP = 20;
+  private readonly passwordResetAttempts = new Map<string, number[]>();
+
+  private checkPasswordResetRateLimit(key: string, maxAttempts: number): void {
+    const now = Date.now();
+    const cutoff = now - AuthService.RESET_WINDOW_MS;
+    const recent = (this.passwordResetAttempts.get(key) ?? []).filter((ts) => ts >= cutoff);
+    if (recent.length >= maxAttempts) {
+      this.passwordResetAttempts.set(key, recent);
+      const oldest = recent[0] ?? now;
+      const waitSeconds = Math.max(1, Math.ceil((oldest + AuthService.RESET_WINDOW_MS - now) / 1000));
+      throw new AppException(
+        ERROR_CODES.TOO_MANY_REQUESTS,
+        [],
+        'Too many password reset requests. Please try again later.',
+        waitSeconds,
+      );
+    }
+    recent.push(now);
+    this.passwordResetAttempts.set(key, recent);
+    if (this.passwordResetAttempts.size > 10_000) {
+      for (const [k, timestamps] of this.passwordResetAttempts) {
+        const valid = timestamps.filter((ts) => ts >= cutoff);
+        if (valid.length === 0) this.passwordResetAttempts.delete(k);
+        else this.passwordResetAttempts.set(k, valid);
+      }
+    }
+  }
+
+  /** Generic, rate-limited request. Always returns accepted; no account-existence oracle. */
+  async requestPasswordReset(email: string, clientAddress = ''): Promise<{ accepted: true }> {
+    const normalized = email.trim().toLowerCase();
+    this.checkPasswordResetRateLimit(`email:${normalized}`, AuthService.MAX_RESET_PER_EMAIL);
+    if (clientAddress) {
+      this.checkPasswordResetRateLimit(`ip:${clientAddress.slice(0, 64)}`, AuthService.MAX_RESET_PER_IP);
+    }
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    const baseUrl = (process.env.APP_BASE_URL ?? 'http://localhost:5173').replace(/\/$/, '');
+
+    let enqueuedEmailId: string | null = null;
+    await this.transaction.runInTransaction(async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { email: normalized },
+        select: { id: true, email: true },
+      });
+
+      await this.audit.record({
+        userId: user?.id,
+        action: 'auth.password_reset_requested',
+        recordType: 'user',
+        recordId: user?.id,
+        reasonCode: user ? 'known_account' : 'unknown_account',
+        clientAddress,
+      });
+
+      if (user) {
+        await tx.passwordResetToken.updateMany({
+          where: { userId: user.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        await tx.passwordResetToken.create({ data: { userId: user.id, tokenHash, expiresAt } });
+        enqueuedEmailId = await this.email.enqueue({
+          to: user.email,
+          subject: 'Reset your NexusERP password',
+          template: 'password_reset',
+          text: `Reset your password: ${baseUrl}/reset-password?token=${rawToken}\n\nThis link expires in 30 minutes. If you did not request this, ignore this email.`,
+          variables: { resetPath: `/reset-password?token=${rawToken}`, expiresMinutes: 30 },
+        });
+      }
+    });
+
+    if (enqueuedEmailId) {
+      await this.email.dispatchById(enqueuedEmailId);
+    }
+    return { accepted: true };
+  }
+
+  /** Consume a hashed single-use token, set a new password, invalidate all sessions. */
+  async resetPassword(rawToken: string, newPassword: string): Promise<{ reset: true }> {
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+
+    // Validate token and pre-compute Argon2id hash before opening the DB transaction.
+    const preflight = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+      select: { id: true, userId: true, expiresAt: true, usedAt: true },
+    });
+    if (!preflight || preflight.usedAt !== null || preflight.expiresAt.getTime() < Date.now()) {
+      throw new NotFoundException('Password reset token is invalid or expired.');
+    }
+    const passwordHash = await this.hashPassword(newPassword);
+
+    await this.transaction.runInTransaction(async (tx) => {
+      const now = new Date();
+      const consumed = await tx.passwordResetToken.updateMany({
+        where: { id: preflight.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (consumed.count !== 1)
+        throw new NotFoundException('Password reset token is invalid or expired.');
+
+      await tx.user.update({
+        where: { id: preflight.userId },
+        data: { passwordHash, mustChangePassword: false },
+      });
+      await tx.session.deleteMany({ where: { userId: preflight.userId } });
+
+      await this.audit.record({
+        userId: preflight.userId,
+        action: 'auth.password_reset_completed',
+        recordType: 'user',
+        recordId: preflight.userId,
+      });
+    });
+
+    return { reset: true };
   }
 }
 

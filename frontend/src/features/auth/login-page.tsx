@@ -153,7 +153,12 @@ export function LoginPage() {
     <div className="auth-screen">
       <div className="auth-screen__inner">
         <div className="auth-screen__brand">
-          <svg className="top-bar__logomark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <svg
+            className="top-bar__logomark"
+            viewBox="0 0 32 32"
+            aria-hidden="true"
+            focusable="false"
+          >
             <rect x="1" y="1" width="30" height="30" rx="8" fill="var(--color-primary)" />
             <rect x="7" y="7" width="8" height="8" rx="2" fill="var(--color-on-primary)" />
             <rect x="17" y="7" width="8" height="8" rx="2" fill="var(--color-secondary)" />
@@ -218,6 +223,9 @@ export function LoginPage() {
               >
                 {pending ? t('auth.login.submitPending') : t('auth.login.submit')}
               </Button>
+              <p className="auth-screen__alt">
+                <Link to="/forgot-password">Forgot password?</Link>
+              </p>
               <p className="auth-screen__alt">
                 {t('auth.login.newHere')}
                 <Link to="/register">{t('auth.login.createAccount')}</Link>

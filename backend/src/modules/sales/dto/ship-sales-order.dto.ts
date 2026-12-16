@@ -1,12 +1,17 @@
 import { z } from 'zod';
 
 /**
- * The ship request.
- *
- * One shipment ships the whole order, so the body carries no quantities and
- * no version: the order row lock, the status check and the per-line
- * active-reservation guard provide concurrency safety (research D8).
+ * Partial shipment request. `lines` is optional; omitted lines ship the full remaining quantity.
+ * Quantities are exact decimal strings, never floats; per-line `quantity` <= remaining reserved; zero rejected.
  */
-export const shipSalesOrderSchema = z.object({}).strict();
+export const shipLineSchema = z.object({
+  salesOrderLineId: z.string().uuid('Invalid sales order line id.'),
+  quantity: z.string().regex(/^\d+(\.\d{1,3})?$/, 'Quantity must be a non-negative decimal string with up to 3 places.').refine((v) => Number(v) > 0, 'Quantity must be greater than zero.'),
+});
+
+export const shipSalesOrderSchema = z.object({
+  lines: z.array(shipLineSchema).max(1000).optional(),
+}).strict();
 
 export type ShipSalesOrderDto = z.infer<typeof shipSalesOrderSchema>;
+export type ShipLineDto = z.infer<typeof shipLineSchema>;

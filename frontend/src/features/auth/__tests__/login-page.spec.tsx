@@ -19,9 +19,7 @@ import { resetSession } from '../../../test/session';
 function stubApi(handler: (path: string, init: RequestInit) => Response): void {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) =>
-      handler(String(input), init),
-    ),
+    vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => handler(String(input), init)),
   );
 }
 
@@ -48,17 +46,22 @@ const ME_SIGNED_IN = {
   organization: { id: 'org-1', name: "Nora's Organization" },
 };
 
-const ORGANIZATIONS = [{
-  id: 'org-1',
-  name: "Nora's Organization",
-  roles: [{ id: 'role-1', key: 'administrator', name: 'Administrator' }],
-}];
+const ORGANIZATIONS = [
+  {
+    id: 'org-1',
+    name: "Nora's Organization",
+    roles: [{ id: 'role-1', key: 'administrator', name: 'Administrator' }],
+  },
+];
 
 beforeEach(() => {
   // A recording base stub: any test that does not set a specific handler can
   // still assert how many calls the screen made (which must be zero when only
   // client-side validation was involved).
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('', { status: 500 })),
+  );
   document.cookie = 'csrf_token=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
 });
 
@@ -121,7 +124,12 @@ describe('LoginPage', () => {
   it('honours a rate limit with a visible Retry-After countdown and a disabled button', async () => {
     stubApi(() =>
       jsonResponse(
-        { code: 'TOO_MANY_REQUESTS', message: 'Too many requests.', details: [], requestId: 'req-429' },
+        {
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Too many requests.',
+          details: [],
+          requestId: 'req-429',
+        },
         { status: 429, headers: { 'retry-after': '30' } },
       ),
     );
@@ -132,7 +140,9 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Password', { exact: false }), 'Correct-Horse-1');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    expect(await screen.findByText('Too many attempts. Try again in 30 seconds.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Too many attempts. Try again in 30 seconds.'),
+    ).toBeInTheDocument();
     const button = screen.getByRole('button', { name: 'Sign in' });
     expect(button).toBeDisabled();
     // The countdown ticks at least once toward the end.

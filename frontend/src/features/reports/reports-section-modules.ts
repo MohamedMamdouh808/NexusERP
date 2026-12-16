@@ -10,4 +10,8 @@ export const REPORT_SECTION_MODULES: Readonly<Record<string, string>> = {
   salesOverview: 'sales',
   salesByCategory: 'sales',
   topProducts: 'sales',
+  financial: 'invoicing',
+  receivables: 'invoicing',
+  inventory: 'inventory',
+  commercial: 'sales',
 };

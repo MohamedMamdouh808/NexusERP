@@ -176,7 +176,7 @@ export class SalesController {
   async shipOrder(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
-    @Body(new ZodValidationPipe(shipSalesOrderSchema)) _body: Record<string, never>,
+    @Body(new ZodValidationPipe(shipSalesOrderSchema)) body: { lines?: { salesOrderLineId: string; quantity: string }[] },
   ) {
     if (!idempotencyKey) {
       throw new AppException(
@@ -191,7 +191,7 @@ export class SalesController {
         'This request must carry an Idempotency-Key header.',
       );
     }
-    return this.service.shipOrder(requireOrganizationId(), requireUserId(), id, idempotencyKey);
+    return this.service.shipOrderPartial(requireOrganizationId(), requireUserId(), id, idempotencyKey, body.lines);
   }
 
   @Get('sales-orders')

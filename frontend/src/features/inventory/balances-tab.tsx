@@ -2,8 +2,9 @@ import { useTranslation } from 'react-i18next';
 
 import { useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { QuickScanModal } from '../../components/codes';
 
-import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Input, KebabMenu, Select, Skeleton, ToastStack, useToasts } from '../../components/ui';
+import { Badge, Button, DataTable, EmptyState, ErrorState, Input, KebabMenu, Select, Skeleton, ToastStack, useToasts } from '../../components/ui';
 import type { Column } from '../../components/ui';
 import { addQuantities, formatQuantity, subtractQuantities } from '../../lib/quantity';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
@@ -71,6 +72,7 @@ export function StockBalancesTab() {
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustProductId, setAdjustProductId] = useState<string>('');
   const [adjustWarehouseId, setAdjustWarehouseId] = useState<string>('');
+  const [scanOpen, setScanOpen] = useState(false);
   const { toasts, push, dismiss } = useToasts();
 
   const { data: warehousesData } = useWarehouses();
@@ -195,23 +197,169 @@ export function StockBalancesTab() {
     setPage(1);
   }
 
+  const hasBalanceFilters =
+    searchInput.trim() !== '' || warehouseId !== '' || lowStockOnly || statusFilter !== '';
+
   return (
     <section className="stock-balances-tab" aria-label={t('inventory.balances.sectionAria')}>
+      <QuickScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        mode="product"
+        title={t('products.codes.scanProductTitle')}
+        onProductResolved={(product) => {
+          setSearch(product.sku);
+          setPage(1);
+        }}
+      />
       <ToastStack toasts={toasts} onDismiss={dismiss} />
-      {isPending ? (
-        <Card title={t('inventory.balances.title')}>
-          <Skeleton label={t('inventory.balances.loading')} />
-        </Card>
-      ) : isError || data === undefined ? (
-        <Card title={t('inventory.balances.title')}>
-          <ErrorState
-            message={error instanceof Error ? error.message : t('inventory.balances.loadError')}
-            requestId={apiFailure?.requestId} status={apiFailure?.status}
-            onRetry={() => {
-              void refetch();
+      {!isPending && !isError && data !== undefined && (
+        <div className="invoice-metrics">
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label" data-testid="balances-total">
+              {totalKind === 'products'
+                ? t('inventory.balances.total.products', { count: total })
+                : t('inventory.balances.total.rows', { count: total })}
+            </span>
+            <strong className="invoice-metric-card__value numeric-cell">{total}</strong>
+          </div>
+          <button
+            type="button"
+            className={[
+              'invoice-metric-card',
+              'invoice-metric-card--interactive',
+              lowStockCount > 0 ? 'invoice-metric-card--danger' : '',
+              lowStockOnly ? 'invoice-metric-card--active' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            aria-pressed={lowStockOnly}
+            onClick={() => {
+              setLowStockOnly(!lowStockOnly);
+              setPage(1);
             }}
-          />
-        </Card>
+          >
+            <span className="invoice-metric-card__label">
+              {t('inventory.balances.toolbar.lowStockOnly')}
+            </span>
+            <strong className="invoice-metric-card__value numeric-cell">{lowStockCount}</strong>
+          </button>
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">
+              {t('inventory.balances.toolbar.warehouse')}
+            </span>
+            <strong className="invoice-metric-card__value numeric-cell">
+              {warehouseOptions.length}
+            </strong>
+          </div>
+        </div>
+      )}
+      <div className="invoice-status-chips" role="group" aria-label={t('inventory.balances.toolbar.status')}>
+        <button
+          type="button"
+          className={!lowStockOnly && statusFilter === '' ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
+          aria-pressed={!lowStockOnly && statusFilter === ''}
+          onClick={() => {
+            setLowStockOnly(false);
+            setStatusFilter('');
+            setPage(1);
+          }}
+        >
+          {t('inventory.balances.toolbar.statusAll')}
+        </button>
+        <button
+          type="button"
+          className={lowStockOnly ? 'invoice-chip invoice-chip--danger invoice-chip--active' : 'invoice-chip'}
+          aria-pressed={lowStockOnly}
+          onClick={() => {
+            setStatusFilter('');
+            setLowStockOnly(!lowStockOnly);
+            setPage(1);
+          }}
+        >
+          {t('inventory.balances.toolbar.lowStockOnly')}
+        </button>
+        <button
+          type="button"
+          className={statusFilter === 'archivedWithStock' ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
+          aria-pressed={statusFilter === 'archivedWithStock'}
+          onClick={() => {
+            setLowStockOnly(false);
+            setStatusFilter(statusFilter === 'archivedWithStock' ? '' : 'archivedWithStock');
+            setPage(1);
+          }}
+        >
+          {t('inventory.balances.toolbar.statusArchivedWithStock')}
+        </button>
+      </div>
+      <div className="invoice-toolbar">
+        <Input
+          id="balance-search"
+          label={t('inventory.balances.toolbar.search')}
+          placeholder={t('inventory.balances.toolbar.searchPlaceholder')}
+          value={searchInput}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
+        />
+        <Select
+          id="balance-warehouse"
+          label={t('inventory.balances.toolbar.warehouse')}
+          options={warehouseOptions}
+          value={warehouseId}
+          onChange={(event) => {
+            setWarehouseId(event.target.value);
+            setPage(1);
+          }}
+          placeholder={t('inventory.balances.toolbar.allWarehouses')}
+        />
+        <Select
+          id="balance-status"
+          label={t('inventory.balances.toolbar.status')}
+          options={[
+            { value: 'archivedWithStock', label: t('inventory.balances.toolbar.statusArchivedWithStock') },
+          ]}
+          value={statusFilter}
+          onChange={(event) => {
+            setStatusFilter(event.target.value as StatusFilter);
+            setPage(1);
+          }}
+          placeholder={t('inventory.balances.toolbar.statusAll')}
+        />
+        <div className="invoice-toolbar__actions">
+          <Button type="button" variant="secondary" onClick={() => setScanOpen(true)}>
+            {t('products.codes.scan')}
+          </Button>
+          {hasBalanceFilters && (
+            <Button type="button" variant="secondary" onClick={clearFilters}>
+              {t('common.form.clearFilters')}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {showLowStockHint && (
+        <button type="button" className="hint-action" data-testid="low-stock-hint" onClick={() => { setLowStockOnly(true); setPage(1); }}>
+          {t('inventory.balances.hints.lowStock', { count: lowStockCount })}
+        </button>
+      )}
+      {statusFilter === '' && !lowStockOnly && (archivedHint.data ?? 0) > 0 && (
+        <button type="button" className="hint-action" data-testid="archived-hint" onClick={() => { setStatusFilter('archivedWithStock'); setPage(1); }}>
+          {t('inventory.balances.hints.archived', { count: archivedHint.data ?? 0 })}
+        </button>
+      )}
+
+      {isPending ? (
+        <Skeleton label={t('inventory.balances.loading')} />
+      ) : isError || data === undefined ? (
+        <ErrorState
+          message={error instanceof Error ? error.message : t('inventory.balances.loadError')}
+          requestId={apiFailure?.requestId} status={apiFailure?.status}
+          onRetry={() => {
+            void refetch();
+          }}
+        />
       ) : balances.length === 0 && total === 0 ? (
         <EmptyState
           title={t('inventory.balances.empty.title')}
@@ -220,87 +368,17 @@ export function StockBalancesTab() {
           onAction={clearFilters}
         />
       ) : (
-        <Card title={t('inventory.balances.title')}>
-          <div className="stock-balances__toolbar">
-            <Input
-              id="balance-search"
-              label={t('inventory.balances.toolbar.search')}
-              placeholder={t('inventory.balances.toolbar.searchPlaceholder')}
-              value={searchInput}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-            />
-            <Select
-              id="balance-warehouse"
-              label={t('inventory.balances.toolbar.warehouse')}
-              options={[{ value: '', label: t('inventory.balances.toolbar.allWarehouses') }, ...warehouseOptions]}
-              value={warehouseId}
-              onChange={(event) => {
-                setWarehouseId(event.target.value);
-                setPage(1);
-              }}
-              placeholder={t('inventory.balances.toolbar.allWarehouses')}
-            />
-            <Select
-              id="balance-status"
-              label={t('inventory.balances.toolbar.status')}
-              options={[
-                { value: '', label: t('inventory.balances.toolbar.statusAll') },
-                { value: 'archivedWithStock', label: t('inventory.balances.toolbar.statusArchivedWithStock') },
-              ]}
-              value={statusFilter}
-              onChange={(event) => {
-                setStatusFilter(event.target.value as StatusFilter);
-                setPage(1);
-              }}
-              placeholder={t('inventory.balances.toolbar.statusAll')}
-            />
-            <label className="toolbar-checkbox">
-              <input
-                type="checkbox"
-                checked={lowStockOnly}
-                onChange={(event) => {
-                  setLowStockOnly(event.target.checked);
-                  setPage(1);
-                }}
-              />
-              {t('inventory.balances.toolbar.lowStockOnly')}
-            </label>
-          </div>
-
-          {/* The total says what it counts: rows in the default selection,
-              products in the low-stock and archived selections. */}
-          <p className="stock-balances__total" data-testid="balances-total">
-            {totalKind === 'products'
-              ? t('inventory.balances.total.products', { count: total })
-              : t('inventory.balances.total.rows', { count: total })}
-          </p>
-
-          {showLowStockHint && (
-            <button type="button" className="hint-action" data-testid="low-stock-hint" onClick={() => { setLowStockOnly(true); setPage(1); }}>
-              {t('inventory.balances.hints.lowStock', { count: lowStockCount })}
-            </button>
-          )}
-          {statusFilter === '' && !lowStockOnly && (archivedHint.data ?? 0) > 0 && (
-            <button type="button" className="hint-action" data-testid="archived-hint" onClick={() => { setStatusFilter('archivedWithStock'); setPage(1); }}>
-              {t('inventory.balances.hints.archived', { count: archivedHint.data ?? 0 })}
-            </button>
-          )}
-
-          <DataTable<BalanceRow>
-            columns={columns}
-            data={balances}
-            total={total}
-            page={page}
-            pageSize={pageSize}
-            sortColumn="sku"
-            sortDirection="asc"
-            onPageChange={setPage}
-            emptyMessage={t('inventory.balances.empty.tableMessage')}
-          />
-        </Card>
+        <DataTable<BalanceRow>
+          columns={columns}
+          data={balances}
+          total={total}
+          page={page}
+          pageSize={pageSize}
+          sortColumn="sku"
+          sortDirection="asc"
+          onPageChange={setPage}
+          emptyMessage={t('inventory.balances.empty.tableMessage')}
+        />
       )}
 
       {adjustOpen && (

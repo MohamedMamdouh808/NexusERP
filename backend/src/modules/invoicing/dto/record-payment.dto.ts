@@ -36,11 +36,17 @@ export const recordPaymentSchema = z
           amount: z
             .string()
             .trim()
-            .regex(/^\d+\.\d{2}$/, 'Allocation amount must be a decimal string with exactly two places.'),
+            .regex(
+              /^\d+\.\d{2}$/,
+              'Allocation amount must be a decimal string with exactly two places.',
+            ),
           expectedBalance: z
             .string()
             .trim()
-            .regex(/^\d+\.\d{2}$/, 'Expected balance must be a decimal string with exactly two places.'),
+            .regex(
+              /^\d+\.\d{2}$/,
+              'Expected balance must be a decimal string with exactly two places.',
+            ),
         }),
       )
       .min(1, 'At least one allocation is required.'),

@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import {
   cancelSalesOrder,
@@ -50,6 +50,7 @@ export function useSalesOrders(query: SalesOrderQuery) {
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -72,6 +73,7 @@ export function useShipments(query: ShipmentQuery) {
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -119,8 +121,8 @@ export function useConfirmSalesOrder() {
       // all move together.
       client.invalidateQueries({ queryKey: ['salesOrders'] });
       client.invalidateQueries({ queryKey: ['dashboard'] });
-      client.invalidateQueries({ queryKey: ['stockBalances'] });
-      client.invalidateQueries({ queryKey: ['lowStockCount'] });
+      client.invalidateQueries({ queryKey: ['reports'] });
+      client.invalidateQueries({ queryKey: ['inventory', 'stockBalances'] });
     },
   });
 }
@@ -138,8 +140,8 @@ export function useCancelSalesOrder() {
       // changes too; the Overview's status counts move for every status.
       client.invalidateQueries({ queryKey: ['salesOrders'] });
       client.invalidateQueries({ queryKey: ['dashboard'] });
-      client.invalidateQueries({ queryKey: ['stockBalances'] });
-      client.invalidateQueries({ queryKey: ['lowStockCount'] });
+      client.invalidateQueries({ queryKey: ['reports'] });
+      client.invalidateQueries({ queryKey: ['inventory', 'stockBalances'] });
     },
   });
 }
@@ -158,9 +160,9 @@ export function useShipSalesOrder() {
       client.invalidateQueries({ queryKey: ['salesOrders'] });
       client.invalidateQueries({ queryKey: ['shipments'] });
       client.invalidateQueries({ queryKey: ['dashboard'] });
-      client.invalidateQueries({ queryKey: ['movements'] });
-      client.invalidateQueries({ queryKey: ['stockBalances'] });
-      client.invalidateQueries({ queryKey: ['lowStockCount'] });
+      client.invalidateQueries({ queryKey: ['reports'] });
+      client.invalidateQueries({ queryKey: ['inventory', 'movements'] });
+      client.invalidateQueries({ queryKey: ['inventory', 'stockBalances'] });
     },
   });
 }

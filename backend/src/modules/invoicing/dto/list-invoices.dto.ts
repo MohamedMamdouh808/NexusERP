@@ -32,7 +32,9 @@ export const listInvoicesSchema = z
       .min(1, 'Page size must be at least 1.')
       .default(25)
       .transform((value) => Math.min(value, 100)),
-    sortBy: z.enum(['number', 'status', 'issueDate', 'dueDate', 'createdAt', 'customerName']).default('createdAt'),
+    sortBy: z
+      .enum(['number', 'status', 'issueDate', 'dueDate', 'createdAt', 'customerName'])
+      .default('createdAt'),
     sortOrder: z.enum(['asc', 'desc']).default('desc'),
   })
   .strict();

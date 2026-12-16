@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { FALLBACK_CURRENCY } from '../../lib/i18n-format';
@@ -249,34 +249,8 @@ export function useDashboardWidgets(selectedMonth: string = monthKey()) {
  * - the sidebar never issues a request of its own, so a member who has not
  * opened the page sees no badge and pays no extra traffic.
  */
-export interface NavAttentionCounts {
-  readonly overview: number;
-  readonly invoicing: number;
-  readonly sales: number;
-  readonly purchasing: number;
-  readonly inventory: number;
-}
-
-export function useCachedAttentionCounts(): NavAttentionCounts {
-  const queryClient = useQueryClient();
-  const cachedCount = (name: string): number =>
-    queryClient.getQueryData<{ total: number } | null>(['dashboard', name])?.total ?? 0;
-
-  const invoicing = cachedCount('overdue-invoices');
-  const sales = cachedCount('confirmed-sales-orders');
-  const purchasing = cachedCount('purchase-orders-awaiting-receipt');
-  const inventory = cachedCount('low-stock');
-
-  return {
-    overview: invoicing + sales + purchasing + inventory,
-    invoicing,
-    sales,
-    purchasing,
-    inventory,
-  };
-}
-
-/** The count behind the shell's Overview badge (kept for compatibility). */
-export function useCachedAttentionCount(): number {
-  return useCachedAttentionCounts().overview;
-}
+export {
+  useCachedAttentionCounts,
+  useCachedAttentionCount,
+  type NavAttentionCounts,
+} from '../../components/shell/use-attention-counts';

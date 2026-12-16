@@ -601,86 +601,87 @@ export class PurchasingService {
     // question, so the query asks the database the same way.
     const status = query.status && query.status.length > 0 ? query.status : null;
 
-    const rows = await client.$queryRaw<
-      {
-        id: string;
-        number: string;
-        supplierId: string;
-        supplierName: string;
-        warehouseId: string;
-        warehouseName: string;
-        status: string;
-        orderDate: string;
-        total: string;
-        version: number;
-        receivedTotal: string | null;
-        orderedTotal: string | null;
-        unitCount: number | null;
-        unitOfMeasure: string | null;
-        lineCount: number | null;
-        fullyReceivedLineCount: number | null;
-      }[]
-    >(Prisma.sql`
-      SELECT
-        o."id"::text AS "id",
-        o."number",
-        o."supplier_id"::text AS "supplierId",
-        c."name" AS "supplierName",
-        o."warehouse_id"::text AS "warehouseId",
-        w."name" AS "warehouseName",
-        o."status",
-        o."order_date"::text AS "orderDate",
-        o."total"::text AS "total",
-        o."version",
-        l."received"::text AS "receivedTotal",
-        l."ordered"::text AS "orderedTotal",
-        l."units"::int AS "unitCount",
-        l."unit_of_measure" AS "unitOfMeasure",
-        l."line_count"::int AS "lineCount",
-        l."fully_received"::int AS "fullyReceivedLineCount"
-      FROM "purchase_orders" o
-      JOIN "contacts" c
-        ON c."organization_id" = o."organization_id" AND c."id" = o."supplier_id"
-      JOIN "warehouses" w
-        ON w."organization_id" = o."organization_id" AND w."id" = o."warehouse_id"
-      LEFT JOIN LATERAL (
+    const [rows, totalRows] = await Promise.all([
+      client.$queryRaw<
+        {
+          id: string;
+          number: string;
+          supplierId: string;
+          supplierName: string;
+          warehouseId: string;
+          warehouseName: string;
+          status: string;
+          orderDate: string;
+          total: string;
+          version: number;
+          receivedTotal: string | null;
+          orderedTotal: string | null;
+          unitCount: number | null;
+          unitOfMeasure: string | null;
+          lineCount: number | null;
+          fullyReceivedLineCount: number | null;
+        }[]
+      >(Prisma.sql`
         SELECT
-          SUM(ol."quantity_received") AS "received",
-          SUM(ol."quantity_ordered") AS "ordered",
-          COUNT(DISTINCT ol."unit_of_measure") AS "units",
-          MIN(ol."unit_of_measure") AS "unit_of_measure",
-          COUNT(*) AS "line_count",
-          COUNT(*) FILTER (WHERE ol."quantity_received" = ol."quantity_ordered") AS "fully_received"
-        FROM "purchase_order_lines" ol
-        WHERE ol."organization_id" = o."organization_id"
-          AND ol."purchase_order_id" = o."id"
-      ) l ON true
-      WHERE o."organization_id" = ${organizationId}::uuid
-        AND (${status}::text[] IS NULL OR o."status" = ANY(${status}::text[]))
-        AND (
-          ${search}::text IS NULL
-          OR o."number" ILIKE ${search}
-          OR c."name" ILIKE ${search}
-        )
-      ORDER BY ${Prisma.raw(orderSortColumn(query.sortBy))} ${Prisma.raw(
-        query.sortOrder === 'desc' ? 'DESC' : 'ASC',
-      )}, o."number" ASC, o."id" ASC
-      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-    `);
-
-    const totalRows = await client.$queryRaw<{ count: number }[]>(Prisma.sql`
-      SELECT COUNT(*)::int AS "count"
-      FROM "purchase_orders" o
-      JOIN "contacts" c
-        ON c."organization_id" = o."organization_id" AND c."id" = o."supplier_id"
-      WHERE o."organization_id" = ${organizationId}::uuid
-        AND (${status}::text[] IS NULL OR o."status" = ANY(${status}::text[]))
-        AND (
-          ${search}::text IS NULL
-          OR o."number" ILIKE ${search}
-          OR c."name" ILIKE ${search}
-        )
-    `);
+          o."id"::text AS "id",
+          o."number",
+          o."supplier_id"::text AS "supplierId",
+          c."name" AS "supplierName",
+          o."warehouse_id"::text AS "warehouseId",
+          w."name" AS "warehouseName",
+          o."status",
+          o."order_date"::text AS "orderDate",
+          o."total"::text AS "total",
+          o."version",
+          l."received"::text AS "receivedTotal",
+          l."ordered"::text AS "orderedTotal",
+          l."units"::int AS "unitCount",
+          l."unit_of_measure" AS "unitOfMeasure",
+          l."line_count"::int AS "lineCount",
+          l."fully_received"::int AS "fullyReceivedLineCount"
+        FROM "purchase_orders" o
+        JOIN "contacts" c
+          ON c."organization_id" = o."organization_id" AND c."id" = o."supplier_id"
+        JOIN "warehouses" w
+          ON w."organization_id" = o."organization_id" AND w."id" = o."warehouse_id"
+        LEFT JOIN LATERAL (
+          SELECT
+            SUM(ol."quantity_received") AS "received",
+            SUM(ol."quantity_ordered") AS "ordered",
+            COUNT(DISTINCT ol."unit_of_measure") AS "units",
+            MIN(ol."unit_of_measure") AS "unit_of_measure",
+            COUNT(*) AS "line_count",
+            COUNT(*) FILTER (WHERE ol."quantity_received" = ol."quantity_ordered") AS "fully_received"
+          FROM "purchase_order_lines" ol
+          WHERE ol."organization_id" = o."organization_id"
+            AND ol."purchase_order_id" = o."id"
+        ) l ON true
+        WHERE o."organization_id" = ${organizationId}::uuid
+          AND (${status}::text[] IS NULL OR o."status" = ANY(${status}::text[]))
+          AND (
+            ${search}::text IS NULL
+            OR o."number" ILIKE ${search}
+            OR c."name" ILIKE ${search}
+          )
+        ORDER BY ${Prisma.raw(orderSortColumn(query.sortBy))} ${Prisma.raw(
+          query.sortOrder === 'desc' ? 'DESC' : 'ASC',
+        )}, o."number" ASC, o."id" ASC
+        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+      `),
+      client.$queryRaw<{ count: number }[]>(Prisma.sql`
+        SELECT COUNT(*)::int AS "count"
+        FROM "purchase_orders" o
+        JOIN "contacts" c
+          ON c."organization_id" = o."organization_id" AND c."id" = o."supplier_id"
+        WHERE o."organization_id" = ${organizationId}::uuid
+          AND (${status}::text[] IS NULL OR o."status" = ANY(${status}::text[]))
+          AND (
+            ${search}::text IS NULL
+            OR o."number" ILIKE ${search}
+            OR c."name" ILIKE ${search}
+          )
+      `),
+    ]);
     const total = totalRows[0]?.count ?? 0;
 
     const items = rows.map((row) => this.orderRow(row));
@@ -708,107 +709,108 @@ export class PurchasingService {
     const startDate = query.startDate === undefined ? null : query.startDate;
     const endDate = query.endDate === undefined ? null : query.endDate;
 
-    const rows = await client.$queryRaw<
-      {
-        id: string;
-        number: string;
-        orderId: string;
-        orderNumber: string;
-        supplierId: string;
-        supplierName: string;
-        warehouseId: string;
-        warehouseName: string;
-        receivedAt: Date;
-        user: string;
-        lineCount: number;
-        receivedTotal: string | null;
-        unitCount: number | null;
-        unitOfMeasure: string | null;
-      }[]
-    >(Prisma.sql`
-      SELECT
-        r."id"::text AS "id",
-        r."number",
-        o."id"::text AS "orderId",
-        o."number" AS "orderNumber",
-        c."id"::text AS "supplierId",
-        c."name" AS "supplierName",
-        w."id"::text AS "warehouseId",
-        w."name" AS "warehouseName",
-        r."received_at" AS "receivedAt",
-        u."email" AS "user",
-        l."line_count"::int AS "lineCount",
-        l."received"::text AS "receivedTotal",
-        l."units"::int AS "unitCount",
-        l."unit_of_measure" AS "unitOfMeasure"
-      FROM "goods_receipts" r
-      JOIN "purchase_orders" o
-        ON o."organization_id" = r."organization_id" AND o."id" = r."purchase_order_id"
-      JOIN "contacts" c
-        ON c."organization_id" = o."organization_id" AND c."id" = o."supplier_id"
-      JOIN "warehouses" w
-        ON w."organization_id" = o."organization_id" AND w."id" = o."warehouse_id"
-      JOIN "users" u ON u."id" = r."received_by"
-      LEFT JOIN LATERAL (
+    const [rows, totalRows] = await Promise.all([
+      client.$queryRaw<
+        {
+          id: string;
+          number: string;
+          orderId: string;
+          orderNumber: string;
+          supplierId: string;
+          supplierName: string;
+          warehouseId: string;
+          warehouseName: string;
+          receivedAt: Date;
+          user: string;
+          lineCount: number;
+          receivedTotal: string | null;
+          unitCount: number | null;
+          unitOfMeasure: string | null;
+        }[]
+      >(Prisma.sql`
         SELECT
-          COUNT(*) AS "line_count",
-          SUM(gl."quantity") AS "received",
-          COUNT(DISTINCT gl."unit_of_measure") AS "units",
-          MIN(gl."unit_of_measure") AS "unit_of_measure"
-        FROM "goods_receipt_lines" gl
-        WHERE gl."organization_id" = r."organization_id"
-          AND gl."goods_receipt_id" = r."id"
-      ) l ON true
-      WHERE r."organization_id" = ${organizationId}::uuid
-        AND (${startDate}::date IS NULL OR r."received_at"::date >= ${startDate}::date)
-        AND (${endDate}::date IS NULL OR r."received_at"::date <= ${endDate}::date)
-        AND (
-          ${search}::text IS NULL
-          OR r."number" ILIKE ${search}
-          OR o."number" ILIKE ${search}
-          OR c."name" ILIKE ${search}
-          OR EXISTS (
-            SELECT 1
-            FROM "goods_receipt_lines" gl2
-            JOIN "products" p
-              ON p."organization_id" = gl2."organization_id" AND p."id" = gl2."product_id"
-            WHERE gl2."organization_id" = r."organization_id"
-              AND gl2."goods_receipt_id" = r."id"
-              AND (p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
+          r."id"::text AS "id",
+          r."number",
+          o."id"::text AS "orderId",
+          o."number" AS "orderNumber",
+          c."id"::text AS "supplierId",
+          c."name" AS "supplierName",
+          w."id"::text AS "warehouseId",
+          w."name" AS "warehouseName",
+          r."received_at" AS "receivedAt",
+          u."email" AS "user",
+          l."line_count"::int AS "lineCount",
+          l."received"::text AS "receivedTotal",
+          l."units"::int AS "unitCount",
+          l."unit_of_measure" AS "unitOfMeasure"
+        FROM "goods_receipts" r
+        JOIN "purchase_orders" o
+          ON o."organization_id" = r."organization_id" AND o."id" = r."purchase_order_id"
+        JOIN "contacts" c
+          ON c."organization_id" = o."organization_id" AND c."id" = o."supplier_id"
+        JOIN "warehouses" w
+          ON w."organization_id" = o."organization_id" AND w."id" = o."warehouse_id"
+        JOIN "users" u ON u."id" = r."received_by"
+        LEFT JOIN LATERAL (
+          SELECT
+            COUNT(*) AS "line_count",
+            SUM(gl."quantity") AS "received",
+            COUNT(DISTINCT gl."unit_of_measure") AS "units",
+            MIN(gl."unit_of_measure") AS "unit_of_measure"
+          FROM "goods_receipt_lines" gl
+          WHERE gl."organization_id" = r."organization_id"
+            AND gl."goods_receipt_id" = r."id"
+        ) l ON true
+        WHERE r."organization_id" = ${organizationId}::uuid
+          AND (${startDate}::date IS NULL OR r."received_at" >= ${startDate}::date)
+          AND (${endDate}::date IS NULL OR r."received_at" < (${endDate}::date + 1))
+          AND (
+            ${search}::text IS NULL
+            OR r."number" ILIKE ${search}
+            OR o."number" ILIKE ${search}
+            OR c."name" ILIKE ${search}
+            OR EXISTS (
+              SELECT 1
+              FROM "goods_receipt_lines" gl2
+              JOIN "products" p
+                ON p."organization_id" = gl2."organization_id" AND p."id" = gl2."product_id"
+              WHERE gl2."organization_id" = r."organization_id"
+                AND gl2."goods_receipt_id" = r."id"
+                AND (p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
+            )
           )
-        )
-      ORDER BY ${Prisma.raw(receiptSortColumn(query.sortBy))} ${Prisma.raw(
-        query.sortOrder === 'desc' ? 'DESC' : 'ASC',
-      )}, r."number" ASC, r."id" ASC
-      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-    `);
-
-    const totalRows = await client.$queryRaw<{ count: number }[]>(Prisma.sql`
-      SELECT COUNT(*)::int AS "count"
-      FROM "goods_receipts" r
-      JOIN "purchase_orders" o
-        ON o."organization_id" = r."organization_id" AND o."id" = r."purchase_order_id"
-      JOIN "contacts" c
-        ON c."organization_id" = o."organization_id" AND c."id" = o."supplier_id"
-      WHERE r."organization_id" = ${organizationId}::uuid
-        AND (${startDate}::date IS NULL OR r."received_at"::date >= ${startDate}::date)
-        AND (${endDate}::date IS NULL OR r."received_at"::date <= ${endDate}::date)
-        AND (
-          ${search}::text IS NULL
-          OR r."number" ILIKE ${search}
-          OR o."number" ILIKE ${search}
-          OR c."name" ILIKE ${search}
-          OR EXISTS (
-            SELECT 1
-            FROM "goods_receipt_lines" gl2
-            JOIN "products" p
-              ON p."organization_id" = gl2."organization_id" AND p."id" = gl2."product_id"
-            WHERE gl2."organization_id" = r."organization_id"
-              AND gl2."goods_receipt_id" = r."id"
-              AND (p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
+        ORDER BY ${Prisma.raw(receiptSortColumn(query.sortBy))} ${Prisma.raw(
+          query.sortOrder === 'desc' ? 'DESC' : 'ASC',
+        )}, r."number" ASC, r."id" ASC
+        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+      `),
+      client.$queryRaw<{ count: number }[]>(Prisma.sql`
+        SELECT COUNT(*)::int AS "count"
+        FROM "goods_receipts" r
+        JOIN "purchase_orders" o
+          ON o."organization_id" = r."organization_id" AND o."id" = r."purchase_order_id"
+        JOIN "contacts" c
+          ON c."organization_id" = o."organization_id" AND c."id" = o."supplier_id"
+        WHERE r."organization_id" = ${organizationId}::uuid
+          AND (${startDate}::date IS NULL OR r."received_at" >= ${startDate}::date)
+          AND (${endDate}::date IS NULL OR r."received_at" < (${endDate}::date + 1))
+          AND (
+            ${search}::text IS NULL
+            OR r."number" ILIKE ${search}
+            OR o."number" ILIKE ${search}
+            OR c."name" ILIKE ${search}
+            OR EXISTS (
+              SELECT 1
+              FROM "goods_receipt_lines" gl2
+              JOIN "products" p
+                ON p."organization_id" = gl2."organization_id" AND p."id" = gl2."product_id"
+              WHERE gl2."organization_id" = r."organization_id"
+                AND gl2."goods_receipt_id" = r."id"
+                AND (p."sku" ILIKE ${search} OR p."name" ILIKE ${search})
+            )
           )
-        )
-    `);
+      `),
+    ]);
     const total = totalRows[0]?.count ?? 0;
 
     const items: GoodsReceiptRow[] = rows.map((row) => {
@@ -847,8 +849,10 @@ export class PurchasingService {
     id: string,
   ): Promise<PurchaseOrderResponse> {
     const order = await this.readOrder(organizationId, id);
-    const lines = await this.readLines(organizationId, order.id);
-    const receipts = await this.readReceiptHistory(organizationId, order.id);
+    const [lines, receipts] = await Promise.all([
+      this.readLines(organizationId, order.id),
+      this.readReceiptHistory(organizationId, order.id),
+    ]);
 
     return {
       id: order.id,
@@ -891,23 +895,31 @@ export class PurchasingService {
     supplierId: string;
     warehouseId: string;
   }> {
-    const locked = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
-      SELECT "id"
+    const locked = await tx.$queryRaw<
+      {
+        id: string;
+        number: string;
+        status: string;
+        version: number;
+        supplierId: string;
+        warehouseId: string;
+      }[]
+    >(Prisma.sql`
+      SELECT
+        "id"::text AS "id",
+        "number",
+        "status",
+        "version",
+        "supplier_id"::text AS "supplierId",
+        "warehouse_id"::text AS "warehouseId"
       FROM "purchase_orders"
       WHERE "organization_id" = ${organizationId}::uuid
         AND "id" = ${id}::uuid
       FOR UPDATE
     `);
 
-    if (locked.length === 0) {
-      throw new NotFoundException('Purchase order not found.');
-    }
-
-    const order = await tx.purchaseOrder.findFirst({
-      where: { organizationId, id },
-      select: { id: true, number: true, status: true, version: true, supplierId: true, warehouseId: true },
-    });
-    if (order === null) {
+    const order = locked[0];
+    if (!order) {
       throw new NotFoundException('Purchase order not found.');
     }
     return order;
@@ -1033,6 +1045,7 @@ export class PurchasingService {
   private async readOrder(organizationId: string, id: string) {
     const order = await this.transaction.getClient().purchaseOrder.findFirst({
       where: { organizationId, id },
+      relationLoadStrategy: 'join',
       include: {
         supplier: { select: { name: true } },
         warehouse: { select: { name: true } },

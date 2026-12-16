@@ -6,6 +6,7 @@ import { OrganizationsModule } from '../organizations/organizations.module';
 import { SalesModule } from '../sales/sales.module';
 import { InvoicingController } from './invoicing.controller';
 import { InvoicingService } from './invoicing.service';
+import { InvoicePdfService } from './invoice-pdf.service';
 
 /**
  * The invoicing module: operational invoices (never a tax invoice), invoice
@@ -21,7 +22,7 @@ import { InvoicingService } from './invoicing.service';
 @Module({
   imports: [AuditModule, ContactsModule, OrganizationsModule, SalesModule],
   controllers: [InvoicingController],
-  providers: [InvoicingService],
+  providers: [InvoicingService, InvoicePdfService],
   exports: [InvoicingService],
 })
 export class InvoicingModule {}

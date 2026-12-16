@@ -6,7 +6,7 @@ import type { NavGroupName } from './navigation';
 import { GROUP_LABEL_KEYS, NAVIGATION, NAV_LABEL_KEYS } from './navigation';
 import { useSession } from '../../services/auth-session';
 import { moduleForPath, isModuleEnabled } from './module-availability';
-import { useCachedAttentionCounts } from '../../features/overview/use-dashboard';
+import { useCachedAttentionCounts } from './use-attention-counts';
 
 /**
  * The persistent left sidebar (T025, FR-006 to FR-009).

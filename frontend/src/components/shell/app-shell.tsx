@@ -1,13 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 import { Sidebar } from './sidebar';
 import { TopBar } from './top-bar';
-import { CommandPalette } from '../ui/command-palette';
 import { useSession } from '../../services/auth-session';
 import { moduleForPath, isModuleEnabled } from './module-availability';
+
+const CommandPalette = lazy(() =>
+  import('../ui/command-palette').then((m) => ({ default: m.CommandPalette })),
+);
+const QuickScanModal = lazy(() =>
+  import('../codes/quick-scan-modal').then((m) => ({ default: m.QuickScanModal })),
+);
 
 /**
  * The authenticated application shell (T086).
@@ -26,18 +32,29 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteMounted, setPaletteMounted] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanMounted, setScanMounted] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const session = useSession();
   const gTimer = useRef<number | null>(null);
 
-  // Route changes after the first paint: the main region is remounted by
-  // `key`, so scroll is reset; moving focus into it matches browser behaviour
-  // for full navigations and puts a keyboard member where the new page starts.
-  // The initial mount is skipped so members tab from where they are.
+  useEffect(() => {
+    if (paletteOpen) setPaletteMounted(true);
+  }, [paletteOpen]);
+
+  useEffect(() => {
+    if (scanOpen) setScanMounted(true);
+  }, [scanOpen]);
+
+  // Route changes after the first paint: reset scroll and move focus into main
+  // without remounting the entire subtree on sub-tab navigation.
   const mounted = useRef(false);
   useEffect(() => {
     if (mounted.current) {
-      document.getElementById('main-content')?.focus();
+      const main = document.getElementById('main-content');
+      main?.scrollTo?.(0, 0);
+      main?.focus();
     }
     mounted.current = true;
   }, [location.pathname, location.search]);
@@ -61,6 +78,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         event.preventDefault();
         setMobileNavigationOpen(false);
         setPaletteOpen((open) => !open);
+        return;
+      }
+      if (command && event.shiftKey && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        setMobileNavigationOpen(false);
+        setScanOpen((open) => !open);
         return;
       }
       if (typing || command || event.altKey) return;
@@ -124,6 +147,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           setMobileNavigationOpen(false);
           setPaletteOpen(true);
         }}
+        onOpenQuickScan={() => {
+          setMobileNavigationOpen(false);
+          setScanOpen(true);
+        }}
       />
       {mobileNavigationOpen && (
         <button
@@ -134,10 +161,19 @@ export function AppShell({ children }: { children: ReactNode }) {
         />
       )}
       <Sidebar className={mobileNavigationOpen ? 'app-shell__sidebar--open' : undefined} />
-      <main className="app-shell__content" id="main-content" tabIndex={-1} key={location.pathname}>
+      <main className="app-shell__content" id="main-content" tabIndex={-1}>
         {children}
       </main>
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      {paletteMounted && (
+        <Suspense fallback={null}>
+          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        </Suspense>
+      )}
+      {scanMounted && (
+        <Suspense fallback={null}>
+          <QuickScanModal open={scanOpen} onClose={() => setScanOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

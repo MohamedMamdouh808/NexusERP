@@ -5,7 +5,7 @@ import { TransactionService, type TransactionClient } from '../../platform/trans
 import { IdempotencyService } from '../../platform/idempotency/idempotency.service';
 import { AuditService } from '../audit/audit.service';
 import { AppException } from '../../common/errors/all-exceptions.filter';
-import { AUDIT_ACTIONS, ERROR_CODES } from '@nexuserp/shared';
+import { AUDIT_ACTIONS, ERROR_CODES, formatInternalEan13 } from '@nexuserp/shared';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ListProductsDto } from './dto/list-products.dto';
@@ -48,6 +48,7 @@ export class ProductsService {
    */
   async create(organizationId: string, userId: string, dto: CreateProductDto) {
     const sku = dto.sku.trim();
+    const barcode = dto.barcode ? dto.barcode.trim() : null;
 
     return this.transaction.runInTransaction(async (tx) => {
       // 1. The category and the unit must belong to THIS organization.
@@ -72,11 +73,32 @@ export class ProductsService {
         );
       }
 
+      if (barcode !== null) {
+        const existingBarcode = await tx.product.findFirst({
+          where: { organizationId, barcode: { equals: barcode, mode: 'insensitive' } },
+          select: { id: true, barcode: true, name: true },
+        });
+        if (existingBarcode) {
+          throw new AppException(
+            ERROR_CODES.DUPLICATE_RECORD,
+            [
+              {
+                field: 'barcode',
+                code: 'DUPLICATE',
+                message: `A product with barcode "${existingBarcode.barcode}" already exists: ${existingBarcode.name}`,
+              },
+            ],
+            `A product with this barcode already exists: ${existingBarcode.name}`,
+          );
+        }
+      }
+
       // 3. The product.
       const product = await tx.product.create({
         data: {
           organizationId,
           sku,
+          barcode,
           name: dto.name.trim(),
           categoryId: dto.categoryId,
           unitId: dto.unitId,
@@ -115,7 +137,12 @@ export class ProductsService {
     const result = await this.idempotency.runOnce(
       { organizationId, endpoint: '/products/import', key: idempotencyKey, body: rows },
       async (tx) => {
-        const normalized = rows.map((row) => ({ ...row, sku: row.sku.trim(), name: row.name.trim() }));
+        const normalized = rows.map((row) => ({
+          ...row,
+          sku: row.sku.trim(),
+          barcode: row.barcode ? row.barcode.trim() : null,
+          name: row.name.trim(),
+        }));
         const skuKeys = normalized.map((row) => row.sku.toLocaleLowerCase('en-US'));
         if (new Set(skuKeys).size !== skuKeys.length) {
           throw new AppException(
@@ -124,11 +151,22 @@ export class ProductsService {
             'Remove duplicate SKUs from the file and try again.',
           );
         }
+        const barcodeKeys = normalized
+          .map((row) => row.barcode?.toLocaleLowerCase('en-US'))
+          .filter((b): b is string => b !== undefined);
+        if (new Set(barcodeKeys).size !== barcodeKeys.length) {
+          throw new AppException(
+            ERROR_CODES.VALIDATION_ERROR,
+            [{ field: 'rows', code: 'DUPLICATE_BARCODE', message: 'The file contains duplicate barcodes.' }],
+            'Remove duplicate barcodes from the file and try again.',
+          );
+        }
 
         const categoryIds = [...new Set(normalized.map((row) => row.categoryId))];
         const unitIds = [...new Set(normalized.map((row) => row.unitId))];
         const skus = [...new Set(normalized.map((row) => row.sku))];
-        const [categories, units, existing] = await Promise.all([
+        const barcodes = [...new Set(normalized.map((row) => row.barcode).filter((b): b is string => b !== null))];
+        const [categories, units, existing, existingBarcodes] = await Promise.all([
           tx.productCategory.findMany({
             where: { organizationId, id: { in: categoryIds } },
             select: { id: true },
@@ -144,6 +182,15 @@ export class ProductsService {
             },
             select: { sku: true },
           }),
+          barcodes.length > 0
+            ? tx.product.findMany({
+                where: {
+                  organizationId,
+                  OR: barcodes.map((barcode) => ({ barcode: { equals: barcode, mode: 'insensitive' as const } })),
+                },
+                select: { barcode: true },
+              })
+            : Promise.resolve([]),
         ]);
 
         if (categories.length !== categoryIds.length || units.length !== unitIds.length) {
@@ -160,11 +207,19 @@ export class ProductsService {
             'One or more SKUs already exist. Review the file and try again.',
           );
         }
+        if (existingBarcodes.length > 0) {
+          throw new AppException(
+            ERROR_CODES.DUPLICATE_RECORD,
+            [{ field: 'rows', code: 'DUPLICATE_BARCODE', message: `These barcodes already exist: ${existingBarcodes.map((row) => row.barcode).join(', ')}.` }],
+            'One or more barcodes already exist. Review the file and try again.',
+          );
+        }
 
         await tx.product.createMany({
           data: normalized.map((row) => ({
             organizationId,
             sku: row.sku,
+            barcode: row.barcode,
             name: row.name,
             categoryId: row.categoryId,
             unitId: row.unitId,
@@ -218,6 +273,73 @@ export class ProductsService {
   }
 
   /**
+   * Resolves a scanned barcode or SKU within the organization in a single query.
+   * Exact barcode match takes precedence over SKU when both exist.
+   */
+  async findByCode(organizationId: string, rawCode: string) {
+    const code = rawCode.trim();
+    if (code === '') {
+      throw new NotFoundException('Product not found.');
+    }
+    const matches = await this.prisma.product.findMany({
+      where: {
+        organizationId,
+        OR: [
+          { barcode: { equals: code, mode: 'insensitive' } },
+          { sku: { equals: code, mode: 'insensitive' } },
+        ],
+      },
+      take: 2,
+    });
+    const exactBarcode = matches.find(
+      (p) => p.barcode !== null && p.barcode.toLocaleLowerCase('en-US') === code.toLocaleLowerCase('en-US'),
+    );
+    const product = exactBarcode ?? matches[0];
+    if (!product) {
+      throw new NotFoundException('Product not found.');
+    }
+    return this.toResponse(product);
+  }
+
+  /**
+   * Generates the next unique internal-use GS1 EAN-13 barcode for this organization
+   * using `document_sequences` (`PRODUCT_BARCODE`), skipping any manually assigned collisions.
+   */
+  async generateBarcode(organizationId: string): Promise<{ barcode: string; format: 'EAN13' }> {
+    return this.transaction.runInTransaction(async (tx) => {
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const seq = await tx.documentSequence.upsert({
+          where: {
+            organizationId_name: { organizationId, name: 'PRODUCT_BARCODE' },
+          },
+          create: {
+            organizationId,
+            name: 'PRODUCT_BARCODE',
+            currentValue: 1,
+          },
+          update: {
+            currentValue: { increment: 1 },
+          },
+          select: { currentValue: true },
+        });
+        const candidate = formatInternalEan13(seq.currentValue);
+        const collision = await tx.product.findFirst({
+          where: { organizationId, barcode: { equals: candidate, mode: 'insensitive' } },
+          select: { id: true },
+        });
+        if (!collision) {
+          return { barcode: candidate, format: 'EAN13' as const };
+        }
+      }
+      throw new AppException(
+        ERROR_CODES.CONFLICT,
+        [],
+        'Could not allocate a unique barcode. Please try again.',
+      );
+    });
+  }
+
+  /**
    * Lists the organization's products.
    *
    * The search term is literal text: the characters that would otherwise act as
@@ -246,6 +368,7 @@ export class ProductsService {
       where.OR = [
         { sku: { contains: escaped, mode: 'insensitive' } },
         { name: { contains: escaped, mode: 'insensitive' } },
+        { barcode: { contains: escaped, mode: 'insensitive' } },
       ];
     }
 
@@ -318,6 +441,7 @@ export class ProductsService {
       await this.assertCategoryAndUnit(tx, organizationId, dto.categoryId, dto.unitId);
 
       const sku = dto.sku.trim();
+      const nextBarcode = dto.barcode === undefined ? existing.barcode : dto.barcode;
       const conflict = await tx.product.findFirst({
         where: {
           organizationId,
@@ -340,6 +464,30 @@ export class ProductsService {
         );
       }
 
+      if (nextBarcode !== null) {
+        const barcodeConflict = await tx.product.findFirst({
+          where: {
+            organizationId,
+            id: { not: id },
+            barcode: { equals: nextBarcode, mode: 'insensitive' },
+          },
+          select: { id: true, barcode: true, name: true },
+        });
+        if (barcodeConflict) {
+          throw new AppException(
+            ERROR_CODES.DUPLICATE_RECORD,
+            [
+              {
+                field: 'barcode',
+                code: 'DUPLICATE',
+                message: `A product with barcode "${barcodeConflict.barcode}" already exists: ${barcodeConflict.name}`,
+              },
+            ],
+            `A product with this barcode already exists: ${barcodeConflict.name}`,
+          );
+        }
+      }
+
       // 4. The version is part of the write's WHERE clause: a change prepared
       // against a moved-on version matches no row and is refused. A plain
       // read-check-write here races with a concurrent change and would
@@ -348,6 +496,7 @@ export class ProductsService {
         where: { organizationId, id, version: dto.version },
         data: {
           sku,
+          barcode: nextBarcode,
           name: dto.name.trim(),
           categoryId: dto.categoryId,
           unitId: dto.unitId,
@@ -525,6 +674,144 @@ export class ProductsService {
       });
 
       return this.toResponse(restored);
+    });
+  }
+
+  /** Bulk archives up to 100 products in one transaction (no per-item transaction loop). */
+  async bulkArchive(organizationId: string, userId: string, rawIds: readonly string[]) {
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uniqueIds = [...new Set(rawIds)].slice(0, 100);
+    const validIds: string[] = [];
+    const succeeded: string[] = [];
+    const failed: { id: string; reason: string }[] = [];
+
+    for (const id of uniqueIds) {
+      if (uuidRe.test(id)) validIds.push(id);
+      else failed.push({ id, reason: 'Product not found.' });
+    }
+    if (validIds.length === 0) return { succeeded, failed };
+
+    return this.transaction.runInTransaction(async (tx) => {
+      const products = await tx.product.findMany({
+        where: { organizationId, id: { in: validIds } },
+      });
+      const byId = new Map(products.map((p) => [p.id, p]));
+
+      const activeCandidates: typeof products = [];
+      for (const id of validIds) {
+        const product = byId.get(id);
+        if (!product) {
+          failed.push({ id, reason: 'Product not found.' });
+        } else if (product.isArchived) {
+          failed.push({ id, reason: 'This product is already archived.' });
+        } else {
+          activeCandidates.push(product);
+        }
+      }
+
+      if (activeCandidates.length === 0) return { succeeded, failed };
+
+      const usages = await Promise.all(
+        activeCandidates.map((product) => this.usageHook.isInUse(organizationId, product.id)),
+      );
+      const eligible: typeof products = [];
+      for (const [i, product] of activeCandidates.entries()) {
+        const usage = usages[i];
+        if (usage?.inUse) {
+          failed.push({
+            id: product.id,
+            reason: usage.reason ?? 'This product is referenced by open documents or reserved stock.',
+          });
+        } else {
+          eligible.push(product);
+        }
+      }
+
+      if (eligible.length > 0) {
+        const eligibleIds = eligible.map((p) => p.id);
+        await tx.product.updateMany({
+          where: { organizationId, id: { in: eligibleIds }, isArchived: false },
+          data: { isArchived: true, version: { increment: 1 } },
+        });
+        await tx.auditLog.createMany({
+          data: eligible.map((product) => ({
+            organizationId,
+            userId,
+            action: AUDIT_ACTIONS.productsArchived,
+            recordType: 'product',
+            recordId: product.id,
+            before: this.auditValues(product) as Prisma.InputJsonValue,
+            after: this.auditValues({
+              ...product,
+              isArchived: true,
+              version: product.version + 1,
+            }) as Prisma.InputJsonValue,
+          })),
+        });
+        succeeded.push(...eligibleIds);
+      }
+
+      return { succeeded, failed };
+    });
+  }
+
+  /** Bulk restores up to 100 products in one transaction (no per-item transaction loop). */
+  async bulkRestore(organizationId: string, userId: string, rawIds: readonly string[]) {
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uniqueIds = [...new Set(rawIds)].slice(0, 100);
+    const validIds: string[] = [];
+    const succeeded: string[] = [];
+    const failed: { id: string; reason: string }[] = [];
+
+    for (const id of uniqueIds) {
+      if (uuidRe.test(id)) validIds.push(id);
+      else failed.push({ id, reason: 'Product not found.' });
+    }
+    if (validIds.length === 0) return { succeeded, failed };
+
+    return this.transaction.runInTransaction(async (tx) => {
+      const products = await tx.product.findMany({
+        where: { organizationId, id: { in: validIds } },
+      });
+      const byId = new Map(products.map((p) => [p.id, p]));
+
+      const eligible: typeof products = [];
+      for (const id of validIds) {
+        const product = byId.get(id);
+        if (!product) {
+          failed.push({ id, reason: 'Product not found.' });
+        } else if (!product.isArchived) {
+          failed.push({ id, reason: 'This product is not archived.' });
+        } else {
+          eligible.push(product);
+        }
+      }
+
+      if (eligible.length > 0) {
+        const eligibleIds = eligible.map((p) => p.id);
+        await tx.product.updateMany({
+          where: { organizationId, id: { in: eligibleIds }, isArchived: true },
+          data: { isArchived: false, version: { increment: 1 } },
+        });
+        await tx.auditLog.createMany({
+          data: eligible.map((product) => ({
+            organizationId,
+            userId,
+            action: AUDIT_ACTIONS.productsRestored,
+            recordType: 'product',
+            recordId: product.id,
+            before: this.auditValues(product) as Prisma.InputJsonValue,
+            after: this.auditValues({
+              ...product,
+              isArchived: false,
+              version: product.version + 1,
+            }) as Prisma.InputJsonValue,
+          })),
+        });
+        succeeded.push(...eligibleIds);
+      }
+
+      return { succeeded, failed };
     });
   }
 
@@ -857,6 +1144,7 @@ export class ProductsService {
     id: string;
     organizationId: string;
     sku: string;
+    barcode?: string | null;
     name: string;
     categoryId: string;
     unitId: string;
@@ -872,6 +1160,7 @@ export class ProductsService {
       id: product.id,
       organizationId: product.organizationId,
       sku: product.sku,
+      barcode: product.barcode ?? null,
       name: product.name,
       categoryId: product.categoryId,
       unitId: product.unitId,
@@ -889,6 +1178,7 @@ export class ProductsService {
   /** The values an audit entry carries for a product. */
   private auditValues(product: {
     sku: string;
+    barcode?: string | null;
     name: string;
     categoryId: string;
     unitId: string;
@@ -900,6 +1190,7 @@ export class ProductsService {
   }) {
     return {
       sku: product.sku,
+      barcode: product.barcode ?? null,
       name: product.name,
       categoryId: product.categoryId,
       unitId: product.unitId,

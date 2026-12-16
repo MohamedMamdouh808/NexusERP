@@ -53,6 +53,7 @@ export interface SessionMembership {
    * the email address.
    */
   readonly name?: string | null;
+  readonly badgeCode?: string | null;
   readonly version?: number;
 }
 
@@ -178,9 +179,17 @@ function forgetCsrfToken(): void {
 /* Store transitions                                                  */
 /* ------------------------------------------------------------------ */
 
+let queryCacheClearer: (() => void) | null = null;
+
+/** Registers a callback to wipe cached tenant queries on sign-out or org switch. */
+export function setQueryCacheClearer(clearer: (() => void) | null): void {
+  queryCacheClearer = clearer;
+}
+
 /** Drops all local session memory: signed-out, no CSRF token. */
 export function clearSession(): void {
   forgetCsrfToken();
+  queryCacheClearer?.();
   if (state.status !== 'signed-out') {
     hydrateSession({ status: 'signed-out' });
   }
@@ -204,28 +213,32 @@ function isUnauthenticated(failure: ApiFailure): boolean {
 }
 
 /** Refetches who is signed in and overwrites the store with the answer. */
-function loadSignedInSession(): Promise<void> {
-  return me().then((meResult) => {
-    if (!meResult.ok) {
-      if (isUnauthenticated(meResult.failure)) clearSession();
-      else hydrateSession({ status: 'unreachable', failure: meResult.failure });
-      return;
-    }
-    csrfToken = readCsrfCookie();
-    const meData = meResult.data;
-    return organizations().then((orgsResult) => {
-      // The organization itself comes from /auth/me (top-level in the
-      // contract), and the switcher list from /auth/organizations. A switcher
-      // failure cannot make a valid session unauthenticated; it only empties
-      // the menu the user can then re-probe.
-      hydrateSession({
-        status: 'signed-in',
-        user: meData.user,
-        membership: { id: meData.membership.id, roles: meData.membership.roles, name: meData.membership.name ?? null, version: meData.membership.version ?? 1 },
-        organization: meData.organization,
-        organizations: orgsResult.ok ? orgsResult.data : [],
-        permissions: meData.permissions ?? [],
-      });    });
+async function loadSignedInSession(): Promise<void> {
+  const [meResult, orgsResult] = await Promise.all([me(), organizations()]);
+  if (!meResult.ok) {
+    if (isUnauthenticated(meResult.failure)) clearSession();
+    else hydrateSession({ status: 'unreachable', failure: meResult.failure });
+    return;
+  }
+  csrfToken = readCsrfCookie();
+  const meData = meResult.data;
+  // The organization itself comes from /auth/me (top-level in the
+  // contract), and the switcher list from /auth/organizations. A switcher
+  // failure cannot make a valid session unauthenticated; it only empties
+  // the menu the user can then re-probe.
+  hydrateSession({
+    status: 'signed-in',
+    user: meData.user,
+    membership: {
+      id: meData.membership.id,
+      roles: meData.membership.roles,
+      name: meData.membership.name ?? null,
+      badgeCode: meData.membership.badgeCode ?? null,
+      version: meData.membership.version ?? 1,
+    },
+    organization: meData.organization,
+    organizations: orgsResult.ok ? orgsResult.data : [],
+    permissions: meData.permissions ?? [],
   });
 }
 
@@ -333,6 +346,7 @@ export async function switchOrganizationForSession(
 ): Promise<SessionActionOutcome> {
   const result = await switchOrganization(organizationId);
   if (!result.ok) return { ok: false, failure: result.failure };
+  queryCacheClearer?.();
   await bootstrapSession(true);
   return { ok: true };
 }

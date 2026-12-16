@@ -82,6 +82,8 @@ describe('invoice print (US5)', () => {
     expect(within(printOnly as HTMLElement).queryByRole('button')).not.toBeInTheDocument();
 
     // The action row is inside the region the print stylesheet hides.
-    expect(screen.getByRole('button', { name: 'Print' }).closest('.invoice-header-actions')).not.toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Print' }).closest('.invoice-header-actions'),
+    ).not.toBeNull();
   });
 });

@@ -17,7 +17,6 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
 import en from './locales/en';
-import ar from './locales/ar';
 
 export const LANGUAGE_STORAGE_KEY = 'nexuserp_language';
 export const SUPPORTED_LANGUAGES = ['en', 'ar'] as const;
@@ -58,9 +57,8 @@ function applyDocumentDirection(language: AppLanguage): void {
 void i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
-    ar: { translation: ar },
   },
-  lng: storedLanguage(),
+  lng: 'en',
   fallbackLng: 'en',
   initAsync: false,
   interpolation: { escapeValue: false },
@@ -69,6 +67,17 @@ void i18n.use(initReactI18next).init({
 
 export const i18nInstance = i18n;
 export default i18n;
+
+/** Lazily loads a non-English locale bundle once so cold English loads save ~116 KiB. */
+export async function ensureLanguageLoaded(language: AppLanguage): Promise<void> {
+  if (language === 'ar' && !i18n.hasResourceBundle('ar', 'translation')) {
+    const { default: ar } = await import('./locales/ar');
+    i18n.addResourceBundle('ar', 'translation', ar, true, true);
+  }
+  if (i18n.language !== language) {
+    await i18n.changeLanguage(language);
+  }
+}
 
 /**
  * Applies a stored preference before React renders, so the first paint
@@ -86,5 +95,5 @@ export async function setAppLanguage(language: AppLanguage): Promise<void> {
   if (!isAppLanguage(language)) return;
   storage()?.setItem(LANGUAGE_STORAGE_KEY, language);
   applyDocumentDirection(language);
-  await i18n.changeLanguage(language);
+  await ensureLanguageLoaded(language);
 }

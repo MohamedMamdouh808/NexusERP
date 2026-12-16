@@ -95,6 +95,13 @@ export async function getInvoice(id: string): Promise<ApiResult<Invoice>> {
   });
 }
 
+export async function getInvoiceByNumber(number: string): Promise<ApiResult<Invoice>> {
+  return requestJson<Invoice>(
+    `${API_BASE}/invoices/by-number/${encodeURIComponent(number.trim().toUpperCase())}`,
+    { method: 'GET' },
+  );
+}
+
 /** Updates a draft invoice's due date; the version must match the caller's read. */
 export async function updateInvoiceDueDate(input: UpdateInvoiceDueDateInput): Promise<ApiResult<Invoice>> {
   return requestJson<Invoice>(`${API_BASE}/invoices/${encodeURIComponent(input.id)}`, {

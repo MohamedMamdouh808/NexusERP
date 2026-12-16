@@ -21,6 +21,7 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useTranslation } from 'react-i18next';
+import { QrCode } from 'lucide-react';
 
 import { signOut, switchOrganizationForSession, useSession } from '../../services/auth-session';
 import { roleLabel } from './role-label';
@@ -38,6 +39,7 @@ interface TopBarProps {
   readonly mobileNavigationOpen?: boolean;
   readonly onMenuToggle?: () => void;
   readonly onOpenCommandPalette?: () => void;
+  readonly onOpenQuickScan?: () => void;
 }
 
 export function TopBar({
@@ -45,6 +47,7 @@ export function TopBar({
   mobileNavigationOpen = false,
   onMenuToggle = () => {},
   onOpenCommandPalette = () => {},
+  onOpenQuickScan = () => {},
 }: TopBarProps = {}) {
   const fallbackMenuButtonRef = useRef<HTMLButtonElement>(null);
   const activeMenuButtonRef = menuButtonRef ?? fallbackMenuButtonRef;
@@ -101,17 +104,31 @@ export function TopBar({
   );
 
   const command = (
-    <button
-      type="button"
-      className="top-bar__command"
-      onClick={onOpenCommandPalette}
-      aria-label={t('shell.topBar.commandPaletteAria')}
-      title={t('shell.topBar.commandPaletteTitle')}
-    >
-      <Icon name="search" />
-      <span className="top-bar__command-label">{t('shell.topBar.search')}</span>
-      <kbd>Ctrl K</kbd>
-    </button>
+    <div className="top-bar__quick-actions">
+      <button
+        type="button"
+        className="top-bar__command"
+        onClick={onOpenCommandPalette}
+        aria-label={t('shell.topBar.commandPaletteAria')}
+        title={t('shell.topBar.commandPaletteTitle')}
+      >
+        <Icon name="search" />
+        <span className="top-bar__command-label">{t('shell.topBar.search')}</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      {session.status === 'signed-in' && (
+        <button
+          type="button"
+          className="top-bar__scan"
+          onClick={onOpenQuickScan}
+          aria-label={t('shell.topBar.quickScanAria')}
+          title={t('shell.topBar.quickScanTitle')}
+        >
+          <QrCode size={16} aria-hidden="true" />
+          <span className="top-bar__scan-label">{t('shell.topBar.scan')}</span>
+        </button>
+      )}
+    </div>
   );
 
   if (session.status !== 'signed-in') {

@@ -21,8 +21,9 @@
  * is announced rather than only coloured.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 
 /** An entry that acts. `selected` is present only for a choice out of a set. */
 export interface DropdownMenuItem {
@@ -71,6 +72,7 @@ const openMenus = new Set<() => void>();
 
 export function DropdownMenu({ trigger, label, entries, className }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties | undefined>(undefined);
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -96,7 +98,10 @@ export function DropdownMenu({ trigger, label, entries, className }: DropdownMen
     if (!open) return undefined;
 
     function onPointerDown(event: PointerEvent) {
-      if (rootRef.current !== null && !rootRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const inRoot = rootRef.current !== null && rootRef.current.contains(target);
+      const inList = listRef.current !== null && listRef.current.contains(target);
+      if (!inRoot && !inList) {
         close();
       }
     }
@@ -104,6 +109,42 @@ export function DropdownMenu({ trigger, label, entries, className }: DropdownMen
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open, close]);
+
+  // Position the portaled menu in viewport coordinates so overflow-hidden /
+  // scroll containers (like .table-container) never clip row actions.
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current) return undefined;
+
+    const updatePosition = () => {
+      const triggerEl = triggerRef.current;
+      if (!triggerEl) return;
+      const rect = triggerEl.getBoundingClientRect();
+      const menuHeight = listRef.current?.offsetHeight || 160;
+      const menuWidth = Math.max(listRef.current?.offsetWidth || 160, rect.width);
+      const isRtl = document.documentElement.dir === 'rtl';
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUpward = spaceBelow < menuHeight + 12 && rect.top > menuHeight + 12;
+      const top = openUpward ? Math.max(8, rect.top - menuHeight - 6) : Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6);
+      const left = isRtl
+        ? Math.min(window.innerWidth - menuWidth - 8, Math.max(8, rect.left))
+        : Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth));
+      setMenuStyle({
+        position: 'fixed',
+        top: `${top}px`,
+        left: `${left}px`,
+        minWidth: `${Math.max(150, Math.round(rect.width))}px`,
+        zIndex: 1200,
+      });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, entries.length]);
 
   // Focus the first available entry as the menu opens, so a keyboard user is
   // inside it rather than on a trigger whose next Tab is unpredictable.
@@ -175,6 +216,7 @@ export function DropdownMenu({ trigger, label, entries, className }: DropdownMen
         type="button"
         className="menu__trigger"
         ref={triggerRef}
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={listId}
@@ -190,51 +232,61 @@ export function DropdownMenu({ trigger, label, entries, className }: DropdownMen
         {trigger}
       </button>
 
-      {open && (
-        <ul
-          className="menu__list"
-          id={listId}
-          role="menu"
-          aria-label={label}
-          ref={listRef}
-          onKeyDown={onListKeyDown}
-        >
-          {entries.map((entry) =>
-            entry.kind === 'header' ? (
-              <li key={entry.id} className="menu__header" role="none">
-                <span className="menu__header-label" title={entry.label}>
-                  {entry.label}
-                </span>
-              </li>
-            ) : entry.kind === 'unavailable' ? (
-              <li
-                key={entry.id}
-                className="menu__item menu__item--unavailable"
-                role="menuitem"
-                aria-disabled="true"
-                tabIndex={-1}
-              >
-                <span className="menu__item-label">{entry.label}</span>
-                <span className="menu__item-reason">{entry.reason}</span>
-              </li>
-            ) : (
-              <li
-                key={entry.id}
-                className="menu__item"
-                role={entry.selected === undefined ? 'menuitem' : 'menuitemradio'}
-                aria-checked={entry.selected}
-                tabIndex={-1}
-                onClick={() => {
-                  entry.onSelect();
-                  closeAndRestoreFocus();
-                }}
-              >
-                <span className="menu__item-label">{entry.label}</span>
-              </li>
-            ),
-          )}
-        </ul>
-      )}
+      {open &&
+        createPortal(
+          <ul
+            className="menu__list menu__list--portal"
+            id={listId}
+            role="menu"
+            aria-label={label}
+            ref={listRef}
+            style={menuStyle}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeAndRestoreFocus();
+                return;
+              }
+              onListKeyDown(event);
+            }}
+          >
+            {entries.map((entry) =>
+              entry.kind === 'header' ? (
+                <li key={entry.id} className="menu__header" role="none">
+                  <span className="menu__header-label" title={entry.label}>
+                    {entry.label}
+                  </span>
+                </li>
+              ) : entry.kind === 'unavailable' ? (
+                <li
+                  key={entry.id}
+                  className="menu__item menu__item--unavailable"
+                  role="menuitem"
+                  aria-disabled="true"
+                  tabIndex={-1}
+                >
+                  <span className="menu__item-label">{entry.label}</span>
+                  <span className="menu__item-reason">{entry.reason}</span>
+                </li>
+              ) : (
+                <li
+                  key={entry.id}
+                  className="menu__item"
+                  role={entry.selected === undefined ? 'menuitem' : 'menuitemradio'}
+                  aria-checked={entry.selected}
+                  tabIndex={-1}
+                  onClick={() => {
+                    entry.onSelect();
+                    closeAndRestoreFocus();
+                  }}
+                >
+                  <span className="menu__item-label">{entry.label}</span>
+                </li>
+              ),
+            )}
+          </ul>,
+          document.body,
+        )}
     </div>
   );
 }

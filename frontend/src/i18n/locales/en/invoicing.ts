@@ -15,6 +15,11 @@ export default {
     metrics: {
       outstandingSelection: 'Outstanding in this selection',
       overdueSelection: 'Overdue in this selection',
+      invoicesInView: 'Invoices in selection',
+      paymentsInView: 'Payments in selection',
+      collectedOnPage: 'Collected on this page',
+      clickToFilterOverdue: 'Click to filter overdue',
+      showingOverdueOnly: 'Filtering overdue only',
     },
     figuresFiltered: 'Figures cover this filtered selection: {{filters}}',
     filters: {
@@ -33,13 +38,13 @@ export default {
   },
   requestId: 'Request ID: {{id}}',
   status: {
-    DRAFT: 'DRAFT',
-    ISSUED: 'ISSUED',
-    PARTIALLY_PAID: 'PARTIALLY_PAID',
-    PAID: 'PAID',
-    VOID: 'VOID',
-    RECORDED: 'RECORDED',
-    REVERSED: 'REVERSED',
+    DRAFT: 'Draft',
+    ISSUED: 'Issued',
+    PARTIALLY_PAID: 'Partially Paid',
+    PAID: 'Paid',
+    VOID: 'Void',
+    RECORDED: 'Recorded',
+    REVERSED: 'Reversed',
   },
   invoices: {
     sectionAria: 'Invoices',
@@ -47,8 +52,11 @@ export default {
     search: 'Search invoices',
     searchPlaceholder: 'Invoice number or customer',
     status: 'Status',
+    quickFiltersAria: 'Quick status filters',
     allStatuses: 'All statuses',
+    allFilterChip: 'All',
     overdueOnly: 'Overdue only',
+    clearFilters: 'Clear filters',
     columns: {
       number: 'Invoice',
       customer: 'Customer',
@@ -86,6 +94,9 @@ export default {
       to: 'To',
       endOnOrAfterStart: 'The end date must be on or after the start date.',
       reversedOn: 'Reversed on {{date}}',
+      view: 'View',
+      reverse: 'Reverse',
+      actionsFor: 'Actions for {{number}}',
       columns: {
         number: 'Payment',
         customer: 'Customer',
@@ -162,6 +173,7 @@ export default {
     linesEmpty: 'This order has no lines.',
     invoicePermanent: 'Issued invoices are permanent records and cannot be edited.',
     documentTrailEmpty: 'This draft will carry its chronological trail once it is issued.',
+    documentTrailEmptyIssued: 'No recorded audit events for this invoice yet.',
     ariaLabel: 'Invoice detail',
     columns: {
       product: 'Product',
@@ -281,5 +293,14 @@ export default {
     daysOverdue_few: '{{count}} days overdue',
     daysOverdue_many: '{{count}} days overdue',
     daysOverdue_other: '{{count}} days overdue',
+  },
+  codes: {
+    stripAria: 'Operational invoice barcode and QR code',
+    documentCode: 'Invoice barcode (Code-128)',
+    operationalQr: 'Operational QR (non-tax)',
+    barcodeAria: 'Invoice barcode {{number}}',
+    qrAria: 'Operational invoice QR code {{number}}',
+    draftNotice: 'Draft invoice — barcode and QR code are generated once issued.',
+    scanInvoice: 'Scan invoice',
   },
 };

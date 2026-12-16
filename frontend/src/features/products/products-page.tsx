@@ -25,6 +25,7 @@ import { hasPermission, useSession } from '../../services/auth-session';
 import { useCategories, useProducts, useUnits } from './use-products';
 import type { Product } from '../../services/products-client';
 import { ProductImportDialog } from './product-import-dialog';
+import { ProductLabelsDialog, QuickScanModal } from '../../components/codes';
 
 /**
  * Shows a recorded price with the organization's currency.
@@ -35,9 +36,11 @@ import { ProductImportDialog } from './product-import-dialog';
  * the currency does not).
  */
 function withCurrency(amount: string, currencyCode: string | null): string {
-  return currencyCode === null
-    ? amount
-    : formatMoneyLocalized(amount, currencyCode, 4);
+  if (currencyCode === null) return amount;
+  const dot = amount.indexOf('.');
+  const frac = dot === -1 ? '' : amount.slice(dot + 1);
+  const hasSubCent = frac.length > 2 && /[1-9]/.test(frac.slice(2));
+  return formatMoneyLocalized(amount, currencyCode, hasSubCent ? 4 : 2);
 }
 
 /**
@@ -64,6 +67,8 @@ export function ProductsPage() {
   const [sortBy, setSortBy] = useState<ProductSortField>(PRODUCT_LIST_DEFAULTS.sortBy);
   const [sortOrder, setSortOrder] = useState<ProductSortOrder>(PRODUCT_LIST_DEFAULTS.sortOrder);
   const [importOpen, setImportOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [labelProducts, setLabelProducts] = useState<readonly Product[] | null>(null);
 
   const { data, isPending, isError, error, refetch } = useProducts({
     search: search.trim() || undefined,
@@ -101,7 +106,17 @@ export function ProductsPage() {
 
   const columns: Column<Product>[] = useMemo(
     () => [
-      { key: 'sku', header: t('products.list.columns.sku'), sortable: true },
+      {
+        key: 'sku',
+        header: t('products.list.columns.sku'),
+        sortable: true,
+        render: (row) => (
+          <div className="product-sku-cell" dir="ltr">
+            <span>{row.sku}</span>
+            {row.barcode && <small className="product-sku-cell__barcode">{row.barcode}</small>}
+          </div>
+        ),
+      },
       {
         key: 'name',
         header: t('products.list.columns.name'),
@@ -132,6 +147,12 @@ export function ProductsPage() {
               label: t('common.actions.view'),
               onSelect: () => navigate(`/products/${row.id}`),
             },
+            {
+              kind: 'item' as const,
+              id: 'printLabel',
+              label: t('products.codes.printLabel'),
+              onSelect: () => setLabelProducts([row]),
+            },
             ...(canWrite
               ? [
                   {
@@ -155,21 +176,54 @@ export function ProductsPage() {
       ? (error as Error & { requestId: string; status?: number })
       : undefined;
 
+  const activeCount = products.filter((p) => !p.isArchived).length;
+  const archivedCount = products.filter((p) => p.isArchived).length;
+  const hasProductFilters =
+    searchInput.trim() !== '' || categoryId !== '' || status !== PRODUCT_LIST_DEFAULTS.status;
+  function clearProductFilters() {
+    setSearch('');
+    setCategoryId('');
+    setStatus(PRODUCT_LIST_DEFAULTS.status);
+    setPage(1);
+  }
+
   return (
     <section className="products-page" aria-label={t('products.list.sectionAria')}>
       <PageHeader
         title={t('products.list.title')}
         description={t('products.list.description')}
-        secondaryActions={canWrite ? [
+        secondaryActions={[
           <Button
-            key="import"
+            key="scan"
             variant="secondary"
-            disabled={!categories.data || !units.data}
-            onClick={() => setImportOpen(true)}
+            onClick={() => setScanOpen(true)}
           >
-            {t('products.import.open')}
+            {t('products.codes.scan')}
           </Button>,
-        ] : undefined}
+          ...(products.length > 0
+            ? [
+                <Button
+                  key="printLabels"
+                  variant="secondary"
+                  onClick={() => setLabelProducts(products)}
+                >
+                  {t('products.codes.printPageLabels')}
+                </Button>,
+              ]
+            : []),
+          ...(canWrite
+            ? [
+                <Button
+                  key="import"
+                  variant="secondary"
+                  disabled={!categories.data || !units.data}
+                  onClick={() => setImportOpen(true)}
+                >
+                  {t('products.import.open')}
+                </Button>,
+              ]
+            : []),
+        ]}
         primaryAction={
           canWrite ? (
             <Button variant="primary" onClick={() => navigate('/products/new')}>
@@ -178,6 +232,44 @@ export function ProductsPage() {
           ) : undefined
         }
       />
+      {!isPending && !isError && data !== undefined && (
+        <div className="invoice-metrics">
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('products.list.title')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{total}</strong>
+          </div>
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('common.status.active')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{activeCount}</strong>
+          </div>
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('common.status.archived')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{archivedCount}</strong>
+          </div>
+        </div>
+      )}
+      <div className="invoice-status-chips" role="group" aria-label={t('products.list.filters.status')}>
+        {(
+          [
+            { value: 'active', label: t('common.status.active') },
+            { value: 'archived', label: t('common.status.archived') },
+            { value: 'all', label: t('products.list.filters.allStatuses') },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            className={status === opt.value ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
+            aria-pressed={status === opt.value}
+            onClick={() => {
+              setStatus(opt.value);
+              setPage(1);
+            }}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
       {/* The filters get their own row: inside the header they compete with the
           title and the action, and the action must stay readable. */}
       <div className="products-page__toolbar">
@@ -218,8 +310,12 @@ export function ProductsPage() {
             setStatus(event.target.value as ProductStatusFilter);
             setPage(1);
           }}
-          placeholder={t('products.list.filters.allStatuses')}
         />
+        {hasProductFilters && (
+          <Button type="button" variant="secondary" onClick={clearProductFilters}>
+            {t('common.form.clearFilters')}
+          </Button>
+        )}
       </div>
       {isPending ? (
         <Card title={t('products.list.title')}>
@@ -280,6 +376,18 @@ export function ProductsPage() {
           onImported={() => setImportOpen(false)}
         />
       )}
+      <QuickScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        mode="product"
+        title={t('products.codes.scanProductTitle')}
+        onProductResolved={(product) => navigate(`/products/${product.id}`)}
+      />
+      <ProductLabelsDialog
+        open={labelProducts !== null}
+        onClose={() => setLabelProducts(null)}
+        products={labelProducts ?? []}
+      />
     </section>
   );
 }

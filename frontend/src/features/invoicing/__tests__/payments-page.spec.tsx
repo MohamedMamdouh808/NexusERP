@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { InvoicingPage } from '../invoicing-page';
 import { PaymentDetailPage } from '../payment-detail-page';
+import { buildPaymentReceiptHtml } from '../payment-receipt-print';
 import { jsonResponse, renderWithProviders } from '../../../test/render';
 import { seedSignedInSession } from '../../../test/session';
 import { INVOICING_PERMISSIONS, PAYMENT_PERMISSIONS } from '@nexuserp/shared';
@@ -138,5 +139,32 @@ describe('payments list (US5)', () => {
 
     const create = await screen.findByRole('button', { name: 'Create Invoice' });
     expect(create).toBeDisabled();
+  });
+
+  it('builds a standalone 1-page HTML payment receipt with allocations and signatures', () => {
+    const html = buildPaymentReceiptHtml({
+      organizationName: 'pocigon',
+      receiptNumber: 'PAY-000002',
+      paymentDate: '2026-12-14',
+      customerName: 'mohamed',
+      methodLabel: 'Bank transfer',
+      amountFormatted: 'EGP 30.00',
+      reference: 'REF-100',
+      status: 'RECORDED',
+      statusLabel: 'Recorded',
+      allocations: [
+        { invoiceNumber: 'INV-000002', amountFormatted: 'EGP 30.00', reversed: false },
+      ],
+      totalAllocatedFormatted: 'EGP 30.00',
+      dir: 'ltr',
+    });
+
+    expect(html).toContain('Official Payment Receipt');
+    expect(html).toContain('pocigon');
+    expect(html).toContain('PAY-000002');
+    expect(html).toContain('EGP 30.00');
+    expect(html).toContain('INV-000002');
+    expect(html).toContain('Received By');
+    expect(html).toContain('size: A4 portrait');
   });
 });

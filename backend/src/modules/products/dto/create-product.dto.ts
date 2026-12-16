@@ -1,5 +1,27 @@
 import { z } from 'zod';
-import { PRODUCT_PRICE_PRECISION, PRODUCT_REORDER_LEVEL_PRECISION } from '@nexuserp/shared';
+import {
+  BARCODE_MAX_LENGTH,
+  BARCODE_PATTERN,
+  PRODUCT_PRICE_PRECISION,
+  PRODUCT_REORDER_LEVEL_PRECISION,
+} from '@nexuserp/shared';
+
+const optionalBarcode = z.preprocess(
+  (value) => {
+    if (value === null || value === undefined) return undefined;
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      return trimmed === '' ? null : trimmed;
+    }
+    return value;
+  },
+  z
+    .string()
+    .max(BARCODE_MAX_LENGTH, 'Barcode is too long.')
+    .regex(BARCODE_PATTERN, 'Barcode must contain only printable ASCII characters.')
+    .nullable()
+    .optional(),
+);
 
 /**
  * A decimal amount, as the interface carries it: a STRING.
@@ -35,6 +57,7 @@ export const createProductSchema = z
       .trim()
       .min(1, 'SKU is required.')
       .max(64, 'SKU is too long.'),
+    barcode: optionalBarcode,
     name: z
       .string()
       .trim()

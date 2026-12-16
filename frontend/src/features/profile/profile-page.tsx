@@ -35,6 +35,7 @@ import { ACTIVITY_LABELS } from '../../features/overview/activity-labels';
 import { useQuery } from '@tanstack/react-query';
 
 import { readLandingPage, writeLandingPage } from '../../lib/landing-page';
+import { StaffBadgeCard } from '../../components/codes';
 
 function initials(email: string, name?: string | null): string {
   const source = (name ?? email).trim();
@@ -116,12 +117,6 @@ export function ProfilePage() {
   const themeOptions = [
     { id: 'theme-light', label: t('profile.appearance.light.label'), detail: t('profile.appearance.light.detail'), selected: appearance.preference === 'light', onSelect: () => appearance.theme('light') },
     { id: 'theme-dark', label: t('profile.appearance.dark.label'), detail: t('profile.appearance.dark.detail'), selected: appearance.preference === 'dark', onSelect: () => appearance.theme('dark') },
-    { id: 'theme-system', label: t('profile.appearance.system.label'), detail: t('profile.appearance.system.detail'), selected: appearance.preference === 'system', onSelect: () => appearance.theme('system') },
-  ];
-
-  const densityOptions = [
-    { id: 'density-comfortable', label: t('profile.appearance.comfortable.label'), detail: t('profile.appearance.comfortable.detail'), selected: appearance.density === 'comfortable', onSelect: () => appearance.compact('comfortable') },
-    { id: 'density-compact', label: t('profile.appearance.compact.label'), detail: t('profile.appearance.compact.detail'), selected: appearance.density === 'compact', onSelect: () => appearance.compact('compact') },
   ];
 
   const languageOptions = [
@@ -182,6 +177,18 @@ export function ProfilePage() {
                 <p className="form-error" role="alert">{t('profile.account.mustChangePassword')}</p>
               )}
               <p className="form-help-text">{t('profile.account.serverEnforces')}</p>
+            </Card>
+          )}
+          {signedIn && user !== null && membership?.badgeCode && (
+            <Card title={t('profile.badge.title')} description={t('profile.badge.description')}>
+              <StaffBadgeCard
+                displayName={membership.name ?? user.email}
+                email={user.email}
+                organizationName={organization?.name ?? ''}
+                badgeCode={membership.badgeCode}
+                roles={membership.roles.map((r) => r.name)}
+                isActive
+              />
             </Card>
           )}
           <Card title={t('profile.security.title')} description={t('profile.security.description')}>
@@ -267,23 +274,6 @@ export function ProfilePage() {
                   ))}
                 </fieldset>
               </div>
-              <div className="profile-appearance__group" role="group" aria-label={t('profile.appearance.densityAria')}>
-                <fieldset className="profile-appearance__options">
-                  <legend>{t('profile.appearance.densityLegend')}</legend>
-                  {densityOptions.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      className={option.selected ? 'profile-appearance__option profile-appearance__option--selected' : 'profile-appearance__option'}
-                      aria-pressed={option.selected}
-                      onClick={option.onSelect}
-                    >
-                      <span className="profile-appearance__option-label">{option.label}</span>
-                      <span className="profile-appearance__option-detail">{option.detail}</span>
-                    </button>
-                  ))}
-                </fieldset>
-              </div>
               <div className="profile-appearance__group" role="group" aria-label={t('profile.appearance.languageAria')}>
                 <fieldset className="profile-appearance__options">
                   <legend>{t('profile.appearance.languageLegend')}</legend>
@@ -302,7 +292,6 @@ export function ProfilePage() {
                 </fieldset>
               </div>
             </div>
-            <p className="form-help-text">{t('profile.appearance.helpText')}</p>
           </Card>
           <Card title={t('profile.preferences.title')} description={t('profile.preferences.description')}>
             <label className="settings-fields" htmlFor="landing-page">

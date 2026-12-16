@@ -17,6 +17,12 @@ export class ProductResponseDto {
   @ApiProperty({ description: 'Stock keeping unit, unique within the organization' })
   sku!: string;
 
+  @ApiPropertyOptional({
+    description: 'Product barcode (EAN-13, UPC-A, EAN-8, or Code-128), unique within the organization',
+    nullable: true,
+  })
+  barcode!: string | null;
+
   @ApiProperty({ description: 'Product name' })
   name!: string;
 

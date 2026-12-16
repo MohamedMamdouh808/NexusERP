@@ -1,4 +1,5 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useState } from 'react';
+import { Calendar } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
@@ -17,6 +18,7 @@ import { DeferredChart } from '../reports/deferred-chart';
 import { AttentionSection, type AttentionSectionItem } from './attention-item';
 import { DashboardKpiCard, type DashboardKpi } from './dashboard-kpi-card';
 import { DashboardWidget, failureOf } from './dashboard-widgets';
+import { ExecutivePulseStrip } from './executive-pulse-strip';
 import { monthKey, recentMonthKeys, useDashboardWidgets } from './use-dashboard';
 
 /**
@@ -62,9 +64,6 @@ const KPI_DEFINITIONS: Record<string, string> = {
   overdueInvoiceCount: 'dashboard.kpi.definitions.overdueInvoiceCount',
 };
 
-/** At most this many buckets the sales chart keeps: the axes read better with few. */
-const MAX_CHART_TICKS = 6;
-
 /** Shape of the over-time responses the page reads. */
 interface OverTimeLike {
   readonly label: string;
@@ -77,14 +76,6 @@ function formatBucketLabel(label: string, language: string): string {
   const date = new Date(label);
   if (Number.isNaN(date.getTime())) return label;
   return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short' }).format(date);
-}
-
-/** The series the chart draws: evenly spread when there are too many buckets. */
-function seriesTicks(buckets: readonly OverTimeLike[], max: number): readonly OverTimeLike[] {
-  if (buckets.length <= max) return buckets;
-  const step = Math.ceil(buckets.length / max);
-  const picked = buckets.filter((_, index) => index % step === 0).slice(0, max);
-  return picked.length > 0 ? picked : buckets.slice(-max);
 }
 
 function allZero(buckets: readonly OverTimeLike[]): boolean {
@@ -147,14 +138,6 @@ export function OverviewPage(): ReactNode {
     void queryClient.invalidateQueries({ queryKey: ['reports'] });
   }, [queryClient]);
 
-  // Keep the page current while it is open, but never work in a background tab.
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') refresh();
-    }, 60_000);
-    return () => window.clearInterval(interval);
-  }, [refresh]);
-
   const {
     kpis,
     salesOverTime,
@@ -200,10 +183,9 @@ export function OverviewPage(): ReactNode {
 
   const currency = widgets.currency;
   const salesBuckets = salesOverTime.data?.buckets ?? [];
-  const salesSeries = seriesTicks(salesBuckets, MAX_CHART_TICKS);
-  const salesEmpty = allZero(salesSeries);
-  const salesTrend = movingAverages(salesSeries.map((entry) => entry.value));
-  const salesChartRows = salesSeries.map((bucket, index) => ({
+  const salesEmpty = salesBuckets.length === 0 || allZero(salesBuckets);
+  const salesTrend = movingAverages(salesBuckets.map((entry) => entry.value));
+  const salesChartRows = salesBuckets.map((bucket, index) => ({
     label: formatBucketLabel(String(bucket.label), language),
     value: bucket.value,
     trend: salesTrend[index],
@@ -340,6 +322,7 @@ export function OverviewPage(): ReactNode {
           label={t('dashboard.periodPickerLabel')}
           trigger={
             <>
+              <Calendar size={15} className="overview-page__period-icon" aria-hidden="true" />
               <span>{periodLabel}</span>
               <Icon name="chevronDown" />
             </>
@@ -355,10 +338,18 @@ export function OverviewPage(): ReactNode {
       </div>
       <p className="overview-page__info">{t('dashboard.infoLine')}</p>
 
+      {permissions.reports && kpis.data?.highlights && (
+        <ExecutivePulseStrip
+          highlights={kpis.data.highlights}
+          currency={currency}
+          periodLabel={periodLabel}
+        />
+      )}
+
       {permissions.reports && (
         <section className="overview-page__analytics" aria-label={t('dashboard.analyticsTitle')}>
           <h2 className="overview-page__section-title">
-            {t('dashboard.section.withCount', { title: t('dashboard.analyticsTitle'), count: kpiList.length })}
+            {t('dashboard.analyticsTitle')}
           </h2>
           <div className="overview-page__kpis">
             {kpis.isPending
@@ -376,19 +367,33 @@ export function OverviewPage(): ReactNode {
                   kpiCard('salesOrderCount'),
                   kpiCard('purchaseOrderCount'),
                   kpiCard('lowStockProductCount'),
-                ].map((kpi) => (
-                  <DashboardKpiCard
-                    key={kpi.key}
-                    kpi={kpi}
-                    currency={currency}
-                    icon={KPI_ICONS[kpi.key] ?? 'reports'}
-                    lowerIsBetter={kpi.key === 'outstanding' || kpi.key === 'overdue' || kpi.key === 'lowStockProductCount'}
-                    to={kpi.key === 'outstanding' ? `/reports/outstanding-invoices?${reportsRange}` : `/reports?${reportsRange}`}
-                    periodLabel={periodLabel}
-                    definition={t(KPI_DEFINITIONS[kpi.key] ?? KPI_DEFINITIONS.salesTotal)}
-                    secondary={kpi.key === 'outstanding' ? { label: t('dashboard.kpi.overdueLabel'), value: overdue?.value ?? '0.00' } : undefined}
-                  />
-                ))}
+                ].map((kpi) => {
+                  const destination =
+                    kpi.key === 'outstanding'
+                      ? `/reports/outstanding-invoices?${reportsRange}`
+                      : kpi.key === 'salesTotal' || kpi.key === 'invoiceCount'
+                        ? `/reports?tab=financial`
+                        : kpi.key === 'paymentsReceived'
+                          ? `/reports?tab=receivables`
+                          : kpi.key === 'lowStockProductCount'
+                            ? `/reports?tab=inventory`
+                            : kpi.key === 'purchasesTotal' || kpi.key === 'purchaseOrderCount' || kpi.key === 'salesOrderCount'
+                              ? `/reports?tab=commercial`
+                              : `/reports?${reportsRange}`;
+                  return (
+                    <DashboardKpiCard
+                      key={kpi.key}
+                      kpi={kpi}
+                      currency={currency}
+                      icon={KPI_ICONS[kpi.key] ?? 'reports'}
+                      lowerIsBetter={kpi.key === 'outstanding' || kpi.key === 'overdue' || kpi.key === 'lowStockProductCount'}
+                      to={destination}
+                      periodLabel={periodLabel}
+                      definition={t(KPI_DEFINITIONS[kpi.key] ?? KPI_DEFINITIONS.salesTotal)}
+                      secondary={kpi.key === 'outstanding' ? { label: t('dashboard.kpi.overdueLabel'), value: overdue?.value ?? '0.00' } : undefined}
+                    />
+                  );
+                })}
           </div>
         </section>
       )}

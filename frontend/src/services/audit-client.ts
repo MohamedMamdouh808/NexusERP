@@ -13,6 +13,7 @@ export interface AuditEntry {
   readonly id: string;
   readonly organizationId: string | null;
   readonly userId: string | null;
+  readonly userName?: string | null;
   readonly action: string;
   readonly recordType: string;
   readonly recordId: string | null;
@@ -55,4 +56,14 @@ export async function listAuditEntries(
     `${API_BASE}/audit-logs${queryString ? `?${queryString}` : ''}`,
     { method: 'GET', signal },
   );
+}
+
+export async function getAuditEntry(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ApiResult<AuditEntry>> {
+  return requestJson<AuditEntry>(`${API_BASE}/audit-logs/${encodeURIComponent(id)}`, {
+    method: 'GET',
+    signal,
+  });
 }

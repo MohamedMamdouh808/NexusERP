@@ -19,6 +19,7 @@ export interface Product {
   readonly id: string;
   readonly organizationId: string;
   readonly sku: string;
+  readonly barcode?: string | null;
   readonly name: string;
   readonly categoryId: string;
   readonly unitId: string;
@@ -51,6 +52,7 @@ export interface UnitOfMeasure {
 
 export interface CreateProductInput {
   readonly sku: string;
+  readonly barcode?: string | null;
   readonly name: string;
   readonly categoryId: string;
   readonly unitId: string;
@@ -117,12 +119,28 @@ export async function getProduct(id: string): Promise<ApiResult<Product>> {
   return requestJson<Product>(`${API_BASE}/products/${id}`, { method: 'GET' });
 }
 
+export async function getProductByCode(code: string): Promise<ApiResult<Product>> {
+  return requestJson<Product>(`${API_BASE}/products/by-code/${encodeURIComponent(code.trim())}`, {
+    method: 'GET',
+  });
+}
+
+export async function generateProductBarcode(): Promise<
+  ApiResult<{ readonly barcode: string; readonly format: 'EAN13' }>
+> {
+  return requestJson<{ readonly barcode: string; readonly format: 'EAN13' }>(
+    `${API_BASE}/products/generate-barcode`,
+    { method: 'POST' },
+  );
+}
+
 export async function createProduct(input: CreateProductInput): Promise<ApiResult<Product>> {
   return requestJson<Product>(`${API_BASE}/products`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       sku: input.sku,
+      ...(input.barcode !== undefined ? { barcode: input.barcode } : {}),
       name: input.name,
       categoryId: input.categoryId,
       unitId: input.unitId,
@@ -157,6 +175,7 @@ export async function updateProduct(
     body: JSON.stringify({
       version: input.version,
       sku: input.sku,
+      ...(input.barcode !== undefined ? { barcode: input.barcode } : {}),
       name: input.name,
       categoryId: input.categoryId,
       unitId: input.unitId,

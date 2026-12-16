@@ -16,12 +16,9 @@ export const changePasswordSchema = z
       .regex(/[0-9]/, 'New password must contain at least one digit.'),
   })
   .strict()
-  .refine(
-    (data) => data.newPassword !== data.currentPassword,
-    {
-      path: ['newPassword'],
-      message: 'New password must differ from the current password.',
-    },
-  );
+  .refine((data) => data.newPassword !== data.currentPassword, {
+    path: ['newPassword'],
+    message: 'New password must differ from the current password.',
+  });
 
 export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;

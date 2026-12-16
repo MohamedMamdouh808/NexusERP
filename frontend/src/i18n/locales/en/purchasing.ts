@@ -10,11 +10,11 @@ export default {
     },
   },
   status: {
-    DRAFT: 'DRAFT',
-    CONFIRMED: 'CONFIRMED',
-    PARTIALLY_RECEIVED: 'PARTIALLY_RECEIVED',
-    RECEIVED: 'RECEIVED',
-    CANCELLED: 'CANCELLED',
+    DRAFT: 'Draft',
+    CONFIRMED: 'Confirmed',
+    PARTIALLY_RECEIVED: 'Partially Received',
+    RECEIVED: 'Received',
+    CANCELLED: 'Cancelled',
   },
   orders: {
     sectionAria: 'Purchase orders',

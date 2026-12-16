@@ -161,7 +161,7 @@ describe('Dashboard analytics (T014)', () => {
     renderDashboard();
 
     expect(await screen.findByText('Sales orders awaiting shipment')).toBeInTheDocument();
-    expect(screen.queryByText(/How are we doing/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Key performance metrics/)).not.toBeInTheDocument();
     const analyticsCalls = fetchMock.mock.calls.filter(([input]) => String(input).includes('/api/v1/reports/'));
     expect(analyticsCalls).toHaveLength(0);
   });

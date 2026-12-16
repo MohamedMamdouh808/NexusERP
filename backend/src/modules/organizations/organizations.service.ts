@@ -115,15 +115,17 @@ export class OrganizationsService {
    * (FR-001). `currencyLocked` is true once any order or invoice exists.
    */
   async getCurrentSettings(organizationId: string) {
-    const organization = await this.prisma.organization.findUniqueOrThrow({
-      where: { id: organizationId },
-    });
-    const modules = await this.prisma.organizationModule.findMany({
-      where: { organizationId, moduleKey: { in: [...SWITCHABLE_MODULE_KEYS] } },
-      select: { moduleKey: true, enabled: true, version: true },
-      orderBy: { moduleKey: 'asc' },
-    });
-    const currencyLocked = await this.isCurrencyLocked(organizationId);
+    const [organization, modules, currencyLocked] = await Promise.all([
+      this.prisma.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+      }),
+      this.prisma.organizationModule.findMany({
+        where: { organizationId, moduleKey: { in: [...SWITCHABLE_MODULE_KEYS] } },
+        select: { moduleKey: true, enabled: true, version: true },
+        orderBy: { moduleKey: 'asc' },
+      }),
+      this.isCurrencyLocked(organizationId),
+    ]);
 
     return {
       id: organization.id,

@@ -5,6 +5,8 @@ import { PRODUCT_PERMISSIONS } from '@nexuserp/shared';
 
 import { PageHeader } from '../../components/shell/page-header';
 import { Button, Card, ErrorState, Input, Select } from '../../components/ui';
+import { QuickScanModal } from '../../components/codes';
+import { generateProductBarcode } from '../../services/products-client';
 import { hasPermission, useSession } from '../../services/auth-session';
 import { useCategories, useProduct, useUnits, useUpdateProduct } from './use-products';
 
@@ -18,6 +20,7 @@ import { useCategories, useProduct, useUnits, useUpdateProduct } from './use-pro
 interface FormState {
   name: string;
   sku: string;
+  barcode: string;
   categoryId: string;
   unitId: string;
   purchasePrice: string;
@@ -28,6 +31,7 @@ interface FormState {
 interface FormErrors {
   name?: string;
   sku?: string;
+  barcode?: string;
   purchasePrice?: string;
   sellingPrice?: string;
   lowStockThreshold?: string;
@@ -52,12 +56,24 @@ export function ProductEditPage() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<{ message: string; requestId: string } | null>(null);
   const [stale, setStale] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [generatingBarcode, setGeneratingBarcode] = useState(false);
+
+  async function handleGenerateBarcode() {
+    setGeneratingBarcode(true);
+    const result = await generateProductBarcode();
+    setGeneratingBarcode(false);
+    if (result.ok) {
+      update({ barcode: result.data.barcode });
+    }
+  }
 
   useEffect(() => {
     if (data && !form) {
       setForm({
         name: data.name,
         sku: data.sku,
+        barcode: data.barcode ?? '',
         categoryId: data.categoryId,
         unitId: data.unitId,
         purchasePrice: data.purchasePrice,
@@ -127,6 +143,7 @@ export function ProductEditPage() {
           version: data.version,
           name: form.name.trim(),
           sku: form.sku.trim(),
+          barcode: form.barcode.trim().length > 0 ? form.barcode.trim() : null,
           categoryId: form.categoryId,
           unitId: form.unitId,
           purchasePrice: form.purchasePrice.trim(),
@@ -259,6 +276,30 @@ export function ProductEditPage() {
               onChange={(event) => update({ sku: event.target.value })}
               required
             />
+            <div className="barcode-field-row">
+              <Input
+                id="barcode"
+                label={t('products.fields.barcode')}
+                value={form.barcode}
+                error={errors.barcode}
+                placeholder={t('products.codes.barcodePlaceholder')}
+                onChange={(event) => update({ barcode: event.target.value })}
+              />
+              <div className="barcode-field-row__actions">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={generatingBarcode}
+                  disabled={generatingBarcode}
+                  onClick={() => void handleGenerateBarcode()}
+                >
+                  {t('products.codes.autoGenerate')}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => setScanOpen(true)}>
+                  {t('products.codes.scan')}
+                </Button>
+              </div>
+            </div>
           </fieldset>
 
           <fieldset className="contact-form__section">
@@ -331,6 +372,13 @@ export function ProductEditPage() {
           </div>
         </form>
       </Card>
+      <QuickScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        mode="raw"
+        title={t('products.codes.scanBarcodeTitle')}
+        onRawScanned={(code) => update({ barcode: code })}
+      />
     </section>
   );
 }

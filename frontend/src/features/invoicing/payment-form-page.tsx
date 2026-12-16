@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { INVOICING_PERMISSIONS, PAYMENT_PERMISSIONS } from '@nexuserp/shared';
 import { PageHeader } from '../../components/shell/page-header';
 import { Button, Card, Input, Select, Skeleton } from '../../components/ui';
+import { QuickScanModal } from '../../components/codes';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
 import { centsToString, toCents } from '../../lib/quantity';
 import { hasPermission, useSession } from '../../services/auth-session';
@@ -17,8 +18,7 @@ import { allocationFailureDetail, requestReference } from './errors';
 
 const methods: PaymentMethod[] = ['CASH', 'BANK_TRANSFER', 'CARD', 'OTHER'];
 const idem = () =>
-  globalThis.crypto?.randomUUID?.() ??
-  `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  globalThis.crypto?.randomUUID?.() ?? `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const validMoney = (value: string) => /^\d+(\.\d{1,2})?$/.test(value);
 
 /**
@@ -36,7 +36,10 @@ export function PaymentFormPage() {
   if (!mayRecord) {
     return (
       <section className="payment-form-page" aria-label={t('invoicing.form.ariaLabel')}>
-        <PageHeader title={t('invoicing.form.title')} description={t('invoicing.form.description')} />
+        <PageHeader
+          title={t('invoicing.form.title')}
+          description={t('invoicing.form.description')}
+        />
         <Card title={t('invoicing.form.title')}>
           <p role="alert">{t('invoicing.form.permissionDenied')}</p>
         </Card>
@@ -70,11 +73,13 @@ function PaymentForm() {
   const customers = useContacts({ role: 'customer', status: 'active', page: 1, pageSize: 100 });
   const [allocations, setAllocations] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scannedInvoiceId, setScannedInvoiceId] = useState<string | null>(null);
   // One key per mount: every retry of this form reuses it, and opening the
   // form again is a new attempt with a new key.
   const [idempotencyKey] = useState(idem);
   const post = useRecordPayment();
-  const preselectedCustomer = params.get('customer') ?? '';
+  const preselectedCustomer = params.get('customer') ?? params.get('customerId') ?? '';
   const {
     register,
     watch,
@@ -110,13 +115,13 @@ function PaymentForm() {
   const allocationsRef = useRef(allocations);
   allocationsRef.current = allocations;
   useEffect(() => {
-    const selectedId = params.get('invoice');
+    const selectedId = scannedInvoiceId ?? params.get('invoice') ?? params.get('invoiceId');
     const selected = invoices.data?.find((item) => item.id === selectedId);
     if (selected && !allocationsRef.current[selected.id]) {
       setAllocations((previous) => ({ ...previous, [selected.id]: selected.balance }));
       setValue('amount', selected.balance);
     }
-  }, [invoices.data, params, setValue]);
+  }, [invoices.data, params, scannedInvoiceId, setValue]);
   const allocatedCents = useMemo(
     () =>
       Object.values(allocations).reduce(
@@ -252,7 +257,10 @@ function PaymentForm() {
   if (customers.data?.items.length === 0)
     return (
       <section aria-label={t('invoicing.form.ariaLabel')}>
-        <PageHeader title={t('invoicing.form.title')} description={t('invoicing.form.description')} />
+        <PageHeader
+          title={t('invoicing.form.title')}
+          description={t('invoicing.form.description')}
+        />
         <Card title={t('invoicing.form.title')}>
           <div className="empty-state">
             <h3>{t('invoicing.form.noOpenInvoicesHeading')}</h3>
@@ -264,7 +272,27 @@ function PaymentForm() {
     );
   return (
     <section className="payment-form-page" aria-label={t('invoicing.form.ariaLabel')}>
-      <PageHeader title={t('invoicing.form.title')} description={t('invoicing.form.description')} />
+      <PageHeader
+        title={t('invoicing.form.title')}
+        description={t('invoicing.form.description')}
+        secondaryActions={[
+          <Button key="scan-invoice" type="button" variant="secondary" onClick={() => setScanOpen(true)}>
+            {t('invoicing.codes.scanInvoice')}
+          </Button>,
+        ]}
+      />
+      <QuickScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        mode="invoice"
+        title={t('invoicing.codes.scanInvoice')}
+        onInvoiceResolved={(inv) => {
+          setValue('customerId', inv.customerId);
+          setAllocations({ [inv.id]: inv.balance });
+          setValue('amount', inv.balance);
+          setScannedInvoiceId(inv.id);
+        }}
+      />
       <form onSubmit={(event) => void submit(event)} noValidate>
         <Card title={t('invoicing.form.paymentDetails')}>
           <div className="payment-fields">
@@ -295,7 +323,9 @@ function PaymentForm() {
                 validate: (value) => {
                   const parsed = formSchema.shape.amount.safeParse(value);
                   return (
-                    parsed.success || parsed.error.issues[0]?.message || t('invoicing.form.amountInvalid')
+                    parsed.success ||
+                    parsed.error.issues[0]?.message ||
+                    t('invoicing.form.amountInvalid')
                   );
                 },
               })}
@@ -316,7 +346,11 @@ function PaymentForm() {
               options={methods.map((value) => ({ value, label: methodLabel(value) }))}
               {...register('method')}
             />
-            <Input id="payment-reference" label={t('invoicing.form.reference')} {...register('reference')} />
+            <Input
+              id="payment-reference"
+              label={t('invoicing.form.reference')}
+              {...register('reference')}
+            />
           </div>
         </Card>
         <Card title={t('invoicing.form.openInvoices')}>
@@ -350,7 +384,9 @@ function PaymentForm() {
                           {invoice.number ?? t('invoicing.detail.draftInvoice')}
                         </td>
                         <td>{invoice.dueDate}</td>
-                        <td className="numeric-cell">{formatMoneyLocalized(invoice.total, currency, 2)}</td>
+                        <td className="numeric-cell">
+                          {formatMoneyLocalized(invoice.total, currency, 2)}
+                        </td>
                         <td className="numeric-cell">
                           {formatMoneyLocalized(invoice.balance, currency, 2)}
                         </td>
@@ -442,7 +478,12 @@ function PaymentForm() {
           <Button type="button" onClick={() => navigate(-1)}>
             {t('common.actions.cancel')}
           </Button>
-          <Button type="submit" variant="primary" loading={post.isPending} disabled={post.isPending || !customerId}>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={post.isPending}
+            disabled={post.isPending || !customerId}
+          >
             {t('invoicing.form.title')}
           </Button>
         </div>

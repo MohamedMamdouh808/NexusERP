@@ -7,7 +7,7 @@ import { useDebouncedValue } from '../../lib/use-debounced-value';
 
 import {
   Badge,
-  Card,
+  Button,
   ConfirmDialog,
   DataTable,
   EmptyState,
@@ -19,9 +19,11 @@ import {
   ToastStack,
   useToasts,
 } from '../../components/ui';
+import { SavedViews } from '../../components/ui/saved-views';
 import { INVENTORY_PERMISSIONS, SALES_PERMISSIONS } from '@nexuserp/shared';
 import type { Column } from '../../components/ui';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
+import { centsToString, toCents } from '../../lib/quantity';
 import { hasPermission, useSession } from '../../services/auth-session';
 import {
   useCancelSalesOrder,
@@ -183,8 +185,8 @@ export function OrdersTab() {
         header: t('sales.orders.columns.soNumber'),
         sortable: true,
         render: (row) => (
-          <Link to={`/sales/${row.id}`} className="inventory-product-link">
-            <span className="mono">{row.number}</span>
+          <Link to={`/sales/${row.id}`} className="doc-number">
+            {row.number}
           </Link>
         ),
       },
@@ -235,7 +237,20 @@ export function OrdersTab() {
       ? (error as Error & { requestId: string; status?: number })
       : undefined;
 
-  const hasFilters = search !== '' || status !== '';
+  const hasFilters = searchInput.trim() !== '' || status !== '';
+  const openCount = orders.filter((o) => o.status === 'DRAFT' || o.status === 'CONFIRMED').length;
+  const pageTotalCents = orders.reduce((sum, o) => sum + toCents(o.total), 0n);
+  const pageTotal = formatMoneyLocalized(centsToString(pageTotalCents), currency, 2);
+  const salesViewState = { search, status } as const;
+  const restoreSalesView = (view: typeof salesViewState) => {
+    setSearch(view.search);
+    setStatus(view.status);
+    setPage(1);
+  };
+  const salesViewName = (view: typeof salesViewState) =>
+    [view.status ? t(`sales.status.${view.status}`) : '', view.search].filter(Boolean).join(' · ') ||
+    t('invoicing.savedView.savedView');
+
   const rows: OrderRow[] = orders.map((order) => ({
     id: order.id,
     number: order.number,
@@ -256,20 +271,95 @@ export function OrdersTab() {
   return (
     <div className="orders-tab" aria-label={t('sales.orders.sectionAria')}>
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
-      {isPending ? (
-        <Card title={t('sales.orders.title')}>
-          <Skeleton label={t('sales.orders.loading')} />
-        </Card>
-      ) : isError || data === undefined ? (
-        <Card title={t('sales.orders.title')}>
-          <ErrorState
-            message={error instanceof Error ? error.message : t('sales.orders.loadError')}
-            requestId={apiFailure?.requestId} status={apiFailure?.status}
-            onRetry={() => {
-              void refetch();
+      {!isPending && !isError && data !== undefined && (
+        <div className="invoice-metrics">
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('sales.orders.title')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{total}</strong>
+          </div>
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('sales.status.CONFIRMED')} / {t('sales.status.DRAFT')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{openCount}</strong>
+          </div>
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('sales.orders.columns.total')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{pageTotal}</strong>
+          </div>
+        </div>
+      )}
+      <div className="invoice-status-chips" role="group" aria-label={t('sales.orders.filters.status')}>
+        <button
+          type="button"
+          className={status === '' ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
+          aria-pressed={status === ''}
+          onClick={() => {
+            setStatus('');
+            setPage(1);
+          }}
+        >
+          {t('invoicing.invoices.allFilterChip')}
+        </button>
+        {STATUSES.map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={status === value ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
+            aria-pressed={status === value}
+            onClick={() => {
+              setStatus(value);
+              setPage(1);
             }}
+          >
+            {t(`sales.status.${value}`)}
+          </button>
+        ))}
+      </div>
+      <div className="invoice-toolbar">
+        <Input
+          id="sales-order-search"
+          label={t('sales.orders.filters.search')}
+          placeholder={t('sales.orders.filters.searchPlaceholder')}
+          value={searchInput}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
+        />
+        <Select
+          id="sales-order-status"
+          label={t('sales.orders.filters.status')}
+          options={STATUSES.map((value) => ({ value, label: t(`sales.status.${value}`) }))}
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setPage(1);
+          }}
+          placeholder={t('sales.orders.filters.allStatuses')}
+        />
+        <div className="invoice-toolbar__actions">
+          {hasFilters && (
+            <Button type="button" variant="secondary" onClick={clearFilters}>
+              {t('common.form.clearFilters')}
+            </Button>
+          )}
+          <SavedViews
+            storageKey="nexuserp-sales-views"
+            current={salesViewState}
+            nameFor={salesViewName}
+            onSelect={restoreSalesView}
           />
-        </Card>
+        </div>
+      </div>
+      {isPending ? (
+        <Skeleton label={t('sales.orders.loading')} />
+      ) : isError || data === undefined ? (
+        <ErrorState
+          message={error instanceof Error ? error.message : t('sales.orders.loadError')}
+          requestId={apiFailure?.requestId} status={apiFailure?.status}
+          onRetry={() => {
+            void refetch();
+          }}
+        />
       ) : rows.length === 0 && !hasFilters ? (
         <EmptyState
           title={t('sales.orders.empty.title')}
@@ -285,48 +375,23 @@ export function OrdersTab() {
           onAction={clearFilters}
         />
       ) : (
-        <Card title={t('sales.orders.title')}>
-          <div className="purchase-orders__toolbar">
-            <Input
-              id="sales-order-search"
-              label={t('sales.orders.filters.search')}
-              placeholder={t('sales.orders.filters.searchPlaceholder')}
-              value={searchInput}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-            />
-            <Select
-              id="sales-order-status"
-              label={t('sales.orders.filters.status')}
-              options={STATUSES.map((value) => ({ value, label: t(`sales.status.${value}`) }))}
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setPage(1);
-              }}
-              placeholder={t('sales.orders.filters.allStatuses')}
-            />
-          </div>
-          <DataTable<OrderRow>
-            columns={columns}
-            data={rows}
-            total={total}
-            page={page}
-            pageSize={pageSize}
-            sortColumn={sort}
-            sortDirection={direction}
-            onSortChange={(column, nextDirection) => {
-              const keys: readonly SalesOrderSortField[] = ['number', 'customer', 'status', 'orderDate', 'total'];
-              if (keys.includes(column as SalesOrderSortField)) setSort(column as SalesOrderSortField);
-              setDirection(nextDirection);
-              setPage(1);
-            }}
-            onPageChange={setPage}
-            emptyMessage={t('sales.orders.empty.tableMessage')}
-          />
-        </Card>
+        <DataTable<OrderRow>
+          columns={columns}
+          data={rows}
+          total={total}
+          page={page}
+          pageSize={pageSize}
+          sortColumn={sort}
+          sortDirection={direction}
+          onSortChange={(column, nextDirection) => {
+            const keys: readonly SalesOrderSortField[] = ['number', 'customer', 'status', 'orderDate', 'total'];
+            if (keys.includes(column as SalesOrderSortField)) setSort(column as SalesOrderSortField);
+            setDirection(nextDirection);
+            setPage(1);
+          }}
+          onPageChange={setPage}
+          emptyMessage={t('sales.orders.empty.tableMessage')}
+        />
       )}
 
       <ConfirmDialog

@@ -15,6 +15,11 @@ const invoicing = {
     metrics: {
       outstandingSelection: 'المستحق في هذا التحديد',
       overdueSelection: 'المتأخر في هذا التحديد',
+      invoicesInView: 'الفواتير في التحديد',
+      paymentsInView: 'الدفعات في التحديد',
+      collectedOnPage: 'المحصّل في هذه الصفحة',
+      clickToFilterOverdue: 'انقر لفلترة المتأخرة',
+      showingOverdueOnly: 'عرض المتأخرة فقط',
     },
     figuresFiltered: 'تغطي الأرقام هذا التحديد المفلتر: {{filters}}',
     filters: {
@@ -47,8 +52,11 @@ const invoicing = {
     search: 'البحث في الفواتير',
     searchPlaceholder: 'رقم الفاتورة أو العميل',
     status: 'الحالة',
+    quickFiltersAria: 'فلاتر الحالة السريعة',
     allStatuses: 'كل الحالات',
+    allFilterChip: 'الكل',
     overdueOnly: 'المتأخرة فقط',
+    clearFilters: 'مسح الفلاتر',
     columns: {
       number: 'الفاتورة',
       customer: 'العميل',
@@ -86,6 +94,9 @@ const invoicing = {
       to: 'إلى',
       endOnOrAfterStart: 'يجب ألا يكون تاريخ النهاية قبل تاريخ البداية.',
       reversedOn: 'تم العكس في {{date}}',
+      view: 'عرض',
+      reverse: 'عكس',
+      actionsFor: 'إجراءات {{number}}',
       columns: {
         number: 'الدفعة',
         customer: 'العميل',
@@ -162,6 +173,7 @@ const invoicing = {
     linesEmpty: 'لا توجد بنود في هذا الأمر.',
     invoicePermanent: 'الفواتير المُصدَّرة سجلات دائمة ولا يمكن تعديلها.',
     documentTrailEmpty: 'ستحمل هذه المسودة سجلها الزمني بمجرد إصدارها.',
+    documentTrailEmptyIssued: 'لا توجد أحداث تدقيق مسجّلة لهذه الفاتورة بعد.',
     ariaLabel: 'تفاصيل الفاتورة',
     columns: {
       product: 'المنتج',
@@ -281,6 +293,15 @@ const invoicing = {
     daysOverdue_few: '{{count}} أيام تأخير',
     daysOverdue_many: '{{count}} يوماً تأخير',
     daysOverdue_other: '{{count}} يوم تأخير',
+  },
+  codes: {
+    stripAria: 'باركود ورمز QR للفاتورة التشغيلية',
+    documentCode: 'باركود الفاتورة (Code-128)',
+    operationalQr: 'رمز QR تشغيلي (غير ضريبي)',
+    barcodeAria: 'باركود الفاتورة {{number}}',
+    qrAria: 'رمز QR للفاتورة التشغيلية {{number}}',
+    draftNotice: 'فاتورة مسودة — يتم إنشاء الباركود ورمز QR عند الإصدار.',
+    scanInvoice: 'مسح فاتورة',
   },
 };
 

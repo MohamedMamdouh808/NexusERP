@@ -59,11 +59,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         ref={ref}
       >
         {placeholder && (
-          <option value="" disabled>
+          <option value="" disabled={Boolean(required)}>
             {placeholder}
           </option>
         )}
-        {options.map((opt) => (
+        {(placeholder ? options.filter((opt) => opt.value !== '') : options).map((opt) => (
           <option key={opt.value} value={opt.value}>
             {opt.label}
           </option>

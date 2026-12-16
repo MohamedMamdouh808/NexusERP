@@ -16,19 +16,21 @@ export class RolesService {
    * List all roles of the active organization with their permission codes.
    */
   async listRoles(organizationId: string) {
-    const roles = await this.prisma.role.findMany({
-      where: { organizationId },
-      include: {
-        permissions: { include: { permission: true } },
-      },
-      orderBy: { key: 'asc' },
-    });
-
-    const memberCounts = await this.prisma.membershipRole.groupBy({
-      by: ['roleId'],
-      where: { organizationId, membership: { isActive: true } },
-      _count: { _all: true },
-    });
+    const [roles, memberCounts] = await Promise.all([
+      this.prisma.role.findMany({
+        where: { organizationId },
+        relationLoadStrategy: 'join',
+        include: {
+          permissions: { include: { permission: true } },
+        },
+        orderBy: { key: 'asc' },
+      }),
+      this.prisma.membershipRole.groupBy({
+        by: ['roleId'],
+        where: { organizationId, membership: { isActive: true } },
+        _count: { _all: true },
+      }),
+    ]);
     const countByRole = new Map(memberCounts.map((c) => [c.roleId, c._count._all]));
 
     return roles.map((r) => ({
@@ -43,14 +45,17 @@ export class RolesService {
   }
 
   async getRole(organizationId: string, roleId: string) {
-    const role = await this.prisma.role.findFirst({
-      where: { id: roleId, organizationId },
-      include: { permissions: { include: { permission: true } } },
-    });
+    const [role, memberCount] = await Promise.all([
+      this.prisma.role.findFirst({
+        where: { id: roleId, organizationId },
+        relationLoadStrategy: 'join',
+        include: { permissions: { include: { permission: true } } },
+      }),
+      this.prisma.membershipRole.count({
+        where: { roleId, organizationId, membership: { isActive: true } },
+      }),
+    ]);
     if (!role) return null;
-    const memberCount = await this.prisma.membershipRole.count({
-      where: { roleId, organizationId, membership: { isActive: true } },
-    });
     return {
       id: role.id,
       key: role.key,
@@ -70,7 +75,10 @@ export class RolesService {
       select: { code: true, module: true, description: true },
       orderBy: [{ module: 'asc' }, { code: 'asc' }],
     });
-    const groups = new Map<string, { module: string; label: string; permissions: { code: string; description: string }[] }>();
+    const groups = new Map<
+      string,
+      { module: string; label: string; permissions: { code: string; description: string }[] }
+    >();
     for (const p of permissions) {
       if (!groups.has(p.module)) {
         groups.set(p.module, { module: p.module, label: p.module, permissions: [] });
@@ -103,10 +111,13 @@ export class RolesService {
         },
       });
       if (existing) {
-        throw new AppException(
-          ERROR_CODES.DUPLICATE_RECORD,
-          [{ field: 'key', code: 'DUPLICATE_RECORD', message: 'Role key already exists in this organization.' }],
-        );
+        throw new AppException(ERROR_CODES.DUPLICATE_RECORD, [
+          {
+            field: 'key',
+            code: 'DUPLICATE_RECORD',
+            message: 'Role key already exists in this organization.',
+          },
+        ]);
       }
 
       // 2. Unknown permission codes → 400 (FR-014)
@@ -117,20 +128,26 @@ export class RolesService {
       const validCodeSet = new Set(validCodes.map((p) => p.code));
       for (const code of params.permissionCodes) {
         if (!validCodeSet.has(code)) {
-          throw new AppException(
-            ERROR_CODES.VALIDATION_ERROR,
-            [{ field: 'permissionCodes', code: 'VALIDATION_ERROR', message: `Unknown permission code: ${code}` }],
-          );
+          throw new AppException(ERROR_CODES.VALIDATION_ERROR, [
+            {
+              field: 'permissionCodes',
+              code: 'VALIDATION_ERROR',
+              message: `Unknown permission code: ${code}`,
+            },
+          ]);
         }
       }
 
       // 3. No-escalation: resulting set ⊆ actor's effective permissions (FR-031)
       for (const code of params.permissionCodes) {
         if (!params.actingEffectivePermissions.includes(code)) {
-          throw new AppException(
-            ERROR_CODES.NOT_ENOUGH_PERMISSIONS,
-            [{ field: 'permissionCodes', code: 'NOT_ENOUGH_PERMISSIONS', message: `Permission ${code} is not held by the acting user.` }],
-          );
+          throw new AppException(ERROR_CODES.NOT_ENOUGH_PERMISSIONS, [
+            {
+              field: 'permissionCodes',
+              code: 'NOT_ENOUGH_PERMISSIONS',
+              message: `Permission ${code} is not held by the acting user.`,
+            },
+          ]);
         }
       }
 
@@ -225,10 +242,13 @@ export class RolesService {
         const validCodeSet = new Set(validCodes.map((p) => p.code));
         for (const code of params.permissionCodes) {
           if (!validCodeSet.has(code)) {
-            throw new AppException(
-              ERROR_CODES.VALIDATION_ERROR,
-              [{ field: 'permissionCodes', code: 'VALIDATION_ERROR', message: `Unknown permission code: ${code}` }],
-            );
+            throw new AppException(ERROR_CODES.VALIDATION_ERROR, [
+              {
+                field: 'permissionCodes',
+                code: 'VALIDATION_ERROR',
+                message: `Unknown permission code: ${code}`,
+              },
+            ]);
           }
         }
       }
@@ -236,10 +256,13 @@ export class RolesService {
       // No-escalation: resulting set ⊆ actor's effective permissions (FR-031)
       for (const code of newCodes) {
         if (!params.actingEffectivePermissions.includes(code)) {
-          throw new AppException(
-            ERROR_CODES.NOT_ENOUGH_PERMISSIONS,
-            [{ field: 'permissionCodes', code: 'NOT_ENOUGH_PERMISSIONS', message: `Permission ${code} is not held by the acting user.` }],
-          );
+          throw new AppException(ERROR_CODES.NOT_ENOUGH_PERMISSIONS, [
+            {
+              field: 'permissionCodes',
+              code: 'NOT_ENOUGH_PERMISSIONS',
+              message: `Permission ${code} is not held by the acting user.`,
+            },
+          ]);
         }
       }
 
@@ -302,11 +325,7 @@ export class RolesService {
    * Delete a custom role. System roles are read-only (FR-013). Assigned roles
    * cannot be deleted (FR-013 → 409).
    */
-  async deleteRole(params: {
-    roleId: string;
-    organizationId: string;
-    actingUserId: string;
-  }) {
+  async deleteRole(params: { roleId: string; organizationId: string; actingUserId: string }) {
     return this.prisma.$transaction(async (tx) => {
       const role = await tx.role.findUnique({
         where: { id: params.roleId },

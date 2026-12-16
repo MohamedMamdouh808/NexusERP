@@ -29,9 +29,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     alias: {
-      '@nexuserp/shared': fileURLToPath(
-        new URL('../shared/src/index.ts', import.meta.url),
-      ),
+      '@nexuserp/shared': fileURLToPath(new URL('../shared/src/index.ts', import.meta.url)),
     },
   },
   test: {
@@ -41,6 +39,9 @@ export default defineConfig({
     include: ['src/**/*.spec.{ts,tsx}', 'scripts/**/*.spec.ts'],
     css: false,
     restoreMocks: true,
+    // Feature 020 Phase 6: reuse worker pool; per-file isolation stays on. Profile before changing further.
+    pool: 'threads',
+    poolOptions: { threads: { maxThreads: 8, minThreads: 1 } },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],

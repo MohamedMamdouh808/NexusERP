@@ -38,6 +38,8 @@ export interface DataTableProps<T> {
    * passes its own words instead.
    */
   readonly totalLabel?: string;
+  /** Hide the footer pagination bar (e.g. for compact detail line tables). */
+  readonly hidePager?: boolean;
 }
 
 export function DataTable<T extends object = Record<string, unknown>>({
@@ -57,6 +59,7 @@ export function DataTable<T extends object = Record<string, unknown>>({
   className,
   ariaLabel,
   totalLabel,
+  hidePager = false,
 }: DataTableProps<T>) {
   const { t } = useTranslation();
   const resolvedEmptyMessage = emptyMessage ?? t('ui.table.noRecords');
@@ -142,68 +145,74 @@ export function DataTable<T extends object = Record<string, unknown>>({
         </tbody>
         </table>
       </div>
-      <div className="data-table__pager">
-        <span>{totalLabel ?? t('ui.table.totalRecords', { count: total })}</span>
-        <div className="data-table__pager-controls" role="group" aria-label={t('ui.table.pagination')} style={{ display: 'flex', gap: 'var(--spacing-sm)', alignItems: 'center' }}>
-          {onPageSizeChange && (
-            <label className="data-table__page-size" style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-xs, .25rem)' }}>
-              <span>{t('ui.table.rowsPerPage')}</span>
-              <select
-                className="select"
-                value={pageSize}
-                aria-label={t('ui.table.rowsPerPage')}
-                onChange={(event) => onPageSizeChange(Number(event.target.value))}
-              >
-                {pageSizeOptions.map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {onPageChange && totalPages > 1 ? (
-            <>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-xs, .25rem)' }}>
-                <span>{t('ui.table.goToPage')}</span>
+      {!hidePager && (
+        <div className="data-table__pager">
+          <span>
+            {loading && total === 0
+              ? t('common.states.loading')
+              : (totalLabel ?? t('ui.table.totalRecords', { count: total }))}
+          </span>
+          <div className="data-table__pager-controls" role="group" aria-label={t('ui.table.pagination')} style={{ display: 'flex', gap: 'var(--spacing-sm)', alignItems: 'center' }}>
+            {onPageSizeChange && (
+              <label className="data-table__page-size" style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-xs, .25rem)' }}>
+                <span>{t('ui.table.rowsPerPage')}</span>
                 <select
                   className="select"
-                  value={page}
-                  aria-label={t('ui.table.goToPage')}
-                  onChange={(event) => onPageChange(Number(event.target.value))}
+                  value={pageSize}
+                  aria-label={t('ui.table.rowsPerPage')}
+                  onChange={(event) => onPageSizeChange(Number(event.target.value))}
                 >
-                  {Array.from({ length: totalPages }, (_, index) => index + 1).map((candidate) => (
-                    <option key={candidate} value={candidate}>
-                      {candidate}
+                  {pageSizeOptions.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
                     </option>
                   ))}
                 </select>
               </label>
-              <span>{t('ui.table.ofPages', { totalPages })}</span>
-            </>
-          ) : (
-            <span>{t('ui.table.pageOf', { page, totalPages })}</span>
-          )}
-          <button
-            type="button"
-            className="button"
-            aria-label={t('ui.table.goToPreviousPage')}
-            disabled={page <= 1}
-            onClick={() => onPageChange?.(page - 1)}
-          >
-            {t('ui.table.previous')}
-          </button>
-          <button
-            type="button"
-            className="button"
-            aria-label={t('ui.table.goToNextPage')}
-            disabled={page >= totalPages}
-            onClick={() => onPageChange?.(page + 1)}
-          >
-            {t('ui.table.next')}
-          </button>
+            )}
+            {onPageChange && totalPages > 1 ? (
+              <>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-xs, .25rem)' }}>
+                  <span>{t('ui.table.goToPage')}</span>
+                  <select
+                    className="select"
+                    value={page}
+                    aria-label={t('ui.table.goToPage')}
+                    onChange={(event) => onPageChange(Number(event.target.value))}
+                  >
+                    {Array.from({ length: totalPages }, (_, index) => index + 1).map((candidate) => (
+                      <option key={candidate} value={candidate}>
+                        {candidate}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <span>{t('ui.table.ofPages', { totalPages })}</span>
+              </>
+            ) : (
+              <span>{t('ui.table.pageOf', { page, totalPages })}</span>
+            )}
+            <button
+              type="button"
+              className="button"
+              aria-label={t('ui.table.goToPreviousPage')}
+              disabled={page <= 1}
+              onClick={() => onPageChange?.(page - 1)}
+            >
+              {t('ui.table.previous')}
+            </button>
+            <button
+              type="button"
+              className="button"
+              aria-label={t('ui.table.goToNextPage')}
+              disabled={page >= totalPages}
+              onClick={() => onPageChange?.(page + 1)}
+            >
+              {t('ui.table.next')}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -13,7 +13,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { act } from 'react';
-import { bootstrapSession, type SessionState, useSession } from '../auth-session';
+import {
+  bootstrapSession,
+  clearSession,
+  setQueryCacheClearer,
+  signOut,
+  switchOrganizationForSession,
+  type SessionState,
+  useSession,
+} from '../auth-session';
 import { TEST_ORGANIZATION, resetSession } from '../../test/session';
 import { jsonResponse } from '../../test/render';
 
@@ -89,5 +97,62 @@ describe('Session payload carries enabled modules, currency and terms (T007, FR-
     ]);
     expect(TEST_ORGANIZATION.defaultPaymentTermsDays).toBe(30);
     expect(TEST_ORGANIZATION.currencyCode).toBe('USD');
+  });
+
+  it('clears the query cache on clearSession, signOut, and organization switch', async () => {
+    const clearer = vi.fn();
+    setQueryCacheClearer(clearer);
+    try {
+      clearSession();
+      expect(clearer).toHaveBeenCalledTimes(1);
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes('/auth/logout')) return new Response(null, { status: 204 });
+          if (url.includes('/auth/switch-organization')) {
+            return jsonResponse({
+              user: { id: 'test-user-1', email: 'nora.eaton@example.test', mustChangePassword: false },
+              membership: {
+                id: 'test-membership-2',
+                roles: [{ id: 'r', key: 'administrator', name: 'Administrator' }],
+                isActive: true,
+              },
+              organization: { id: 'org-2', name: 'Org Two' },
+            });
+          }
+          if (url.includes('/auth/me')) {
+            return jsonResponse({
+              user: { id: 'test-user-1', email: 'nora.eaton@example.test', mustChangePassword: false },
+              membership: {
+                id: 'test-membership-2',
+                roles: [{ id: 'r', key: 'administrator', name: 'Administrator' }],
+                isActive: true,
+              },
+              organization: {
+                id: 'org-2',
+                name: 'Org Two',
+                currencyCode: 'USD',
+                defaultPaymentTermsDays: 30,
+                enabledModules: ['inventory'],
+              },
+              permissions: [],
+            });
+          }
+          if (url.includes('/auth/organizations')) return jsonResponse([]);
+          return new Response(null, { status: 404 });
+        }),
+      );
+
+      await signOut();
+      expect(clearer).toHaveBeenCalledTimes(2);
+
+      const switched = await switchOrganizationForSession('org-2');
+      expect(switched.ok).toBe(true);
+      expect(clearer).toHaveBeenCalledTimes(3);
+    } finally {
+      setQueryCacheClearer(null);
+    }
   });
 });

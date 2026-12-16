@@ -26,10 +26,7 @@ import { ERROR_CODES } from '@nexuserp/shared';
 import { MembershipsService } from './memberships.service';
 import { AccessControlService } from './access-control.service';
 import type { SessionRequest } from '../auth/guards/session.guard';
-import {
-  requireOrganizationId,
-  requireUserId,
-} from '../../common/logging/request-context';
+import { requireOrganizationId, requireUserId } from '../../common/logging/request-context';
 
 /**
  * Member management endpoints. All require `users.manage` (FR-005).
@@ -63,7 +60,11 @@ export class MembershipsController {
       parsedPageSize < 1 ||
       parsedPageSize > 100
     ) {
-      throw new AppException(ERROR_CODES.VALIDATION_ERROR, [], 'Invalid page or pageSize (pageSize max 100).');
+      throw new AppException(
+        ERROR_CODES.VALIDATION_ERROR,
+        [],
+        'Invalid page or pageSize (pageSize max 100).',
+      );
     }
     if (status && status !== 'ACTIVE' && status !== 'DEACTIVATED') {
       throw new AppException(ERROR_CODES.VALIDATION_ERROR, [], 'Invalid status filter.');
@@ -83,6 +84,13 @@ export class MembershipsController {
       page: parsedPage,
       pageSize: parsedPageSize,
     });
+  }
+
+  /** Resolve a scanned staff badge code inside the active organization (404 cross-tenant). */
+  @Get('by-badge/:badgeCode')
+  @RequirePermission('users.manage')
+  async findByBadge(@Param('badgeCode') badgeCode: string) {
+    return this.service.findByBadgeCode(requireOrganizationId(), badgeCode);
   }
 
   /**
@@ -112,9 +120,7 @@ export class MembershipsController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @RequirePermission('users.manage')
-  async create(
-    @Body(new ZodValidationPipe(createMemberSchema)) body: CreateMemberDto,
-  ) {
+  async create(@Body(new ZodValidationPipe(createMemberSchema)) body: CreateMemberDto) {
     return this.service.createMember({
       organizationId: requireOrganizationId(),
       email: body.email,
@@ -158,9 +164,7 @@ export class MembershipsController {
   @Post(':id/deactivate')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('users.manage')
-  async deactivate(
-    @Param('id', ParseUUIDPipe) membershipId: string,
-  ) {
+  async deactivate(@Param('id', ParseUUIDPipe) membershipId: string) {
     return this.service.deactivate({
       membershipId,
       organizationId: requireOrganizationId(),
@@ -174,9 +178,7 @@ export class MembershipsController {
   @Post(':id/reactivate')
   @HttpCode(HttpStatus.OK)
   @RequirePermission('users.manage')
-  async reactivate(
-    @Param('id', ParseUUIDPipe) membershipId: string,
-  ) {
+  async reactivate(@Param('id', ParseUUIDPipe) membershipId: string) {
     return this.service.reactivate({
       membershipId,
       organizationId: requireOrganizationId(),

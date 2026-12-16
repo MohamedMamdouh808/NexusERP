@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import * as productsClient from '../../services/products-client';
 import type {
@@ -23,7 +23,7 @@ function toError(failure: { code: string; message: string; requestId: string; st
   return enriched;
 }
 
-export function useProducts(params: ListProductsParams) {
+export function useProducts(params: ListProductsParams, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['products', params],
     queryFn: async ({ signal }) => {
@@ -31,6 +31,8 @@ export function useProducts(params: ListProductsParams) {
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
+    enabled: options?.enabled,
+    placeholderData: keepPreviousData,
   });
 }
 

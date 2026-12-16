@@ -5,9 +5,13 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { Button, Input, LineItemsEditor, Select, Textarea, ToastStack, useToasts } from '../../components/ui';
+import { QuickScanModal, useHardwareScanner } from '../../components/codes';
+import { getProductByCode, type Product } from '../../services/products-client';
+import { parseScannedCode } from '@nexuserp/shared';
 import type { LineField, LineEditorLine } from '../../components/ui';
 import { addQuantities, compareQuantities, multiplyQuantities } from '../../lib/quantity';
 import { compactQuantity } from '../../lib/quantity';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { useCreateSalesOrder, useUpdateSalesOrder } from './use-sales';
 import { useContacts } from '../contacts/use-contacts';
 import { useProducts } from '../products/use-products';
@@ -80,7 +84,48 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
   );
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scannedExtra, setScannedExtra] = useState<readonly Product[]>([]);
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+
+  function addScannedProduct(product: Product) {
+    if (product.isArchived) {
+      pushToast('failure', t('products.codes.archivedScanBlocked', { name: product.name }));
+      return;
+    }
+    setScannedExtra((prev) => (prev.some((p) => p.id === product.id) ? prev : [...prev, product]));
+    setForm((prev) => {
+      const idx = prev.lines.findIndex((line) => line.productId === product.id);
+      if (idx >= 0) {
+        const current = prev.lines[idx]!;
+        const nextQty = addQuantities(current.quantity || '0', '1');
+        return {
+          ...prev,
+          lines: prev.lines.map((line, i) => (i === idx ? { ...line, quantity: nextQty } : line)),
+        };
+      }
+      return {
+        ...prev,
+        lines: [
+          ...prev.lines,
+          { productId: product.id, quantity: '1', unitPrice: product.sellingPrice },
+        ],
+      };
+    });
+    pushToast('success', t('products.codes.scannedAddedToast', { name: product.name }));
+  }
+
+  useHardwareScanner({
+    enabled: !scanOpen,
+    onScan: (raw) => {
+      const parsed = parseScannedCode(raw);
+      const code = parsed?.kind === 'product' ? parsed.code : raw;
+      void getProductByCode(code).then((res) => {
+        if (res.ok) addScannedProduct(res.data);
+        else pushToast('failure', t('common.codes.notFound', { code }));
+      });
+    },
+  });
 
   const createMutation = useCreateSalesOrder();
   const updateMutation = useUpdateSalesOrder();
@@ -95,11 +140,12 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
 
   // Line products: type to search the whole catalogue, not just the first page.
   const [productSearch, setProductSearch] = useState('');
+  const debouncedProductSearch = useDebouncedValue(productSearch);
   const { data: productsData } = useProducts({
     status: 'active',
     page: 1,
     pageSize: 100,
-    search: productSearch.trim() || undefined,
+    search: debouncedProductSearch.trim() || undefined,
   });
   const products = useMemo(() => productsData?.items ?? [], [productsData]);
 
@@ -107,11 +153,14 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
   // organization holds. Page 1 keeps the common case cheap; for products beyond
   // that page the per-line queries below fill the gaps (the API caps pages at
   // 100, so a single bulk fetch could silently omit products).
-  const { data: balancesData } = useStockBalances({
-    warehouseId: form.warehouseId === '' ? undefined : form.warehouseId,
-    page: 1,
-    pageSize: 100,
-  });
+  const { data: balancesData } = useStockBalances(
+    {
+      warehouseId: form.warehouseId === '' ? undefined : form.warehouseId,
+      page: 1,
+      pageSize: 100,
+    },
+    { enabled: form.warehouseId !== '' },
+  );
   const bulkAvailability = useMemo(
     () =>
       new Map(
@@ -384,6 +433,13 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="order-form" noValidate>
+      <QuickScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        mode="product"
+        title={t('products.codes.scanToAdd')}
+        onProductResolved={addScannedProduct}
+      />
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       <div className="order-form__header-fields">
@@ -439,9 +495,19 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
         onChange={(event) => setProductSearch(event.target.value)}
       />
 
+      <div className="order-scan-bar">
+        <Button type="button" variant="secondary" onClick={() => setScanOpen(true)}>
+          {t('products.codes.scanToAdd')}
+        </Button>
+        <span className="form-help-text">{t('products.codes.handheldScannerReady')}</span>
+      </div>
+
       <LineItemsEditor
         lines={form.lines.map(asLineEditorLine)}
-        productOptions={products.map((product) => ({ value: product.id, label: `${product.sku} — ${product.name}` }))}
+        productOptions={[
+          ...products,
+          ...scannedExtra.filter((extra) => !products.some((p) => p.id === extra.id)),
+        ].map((product) => ({ value: product.id, label: `${product.sku} — ${product.name}` }))}
         priceLabel={t('sales.form.unitPriceLabel')}
         quantityHelpText={t('sales.form.quantityHelp')}
         priceHelpText={t('sales.form.unitPriceHelp')}

@@ -23,6 +23,7 @@ export class MeResponseMembershipDto {
   @ApiProperty() version!: number;
   @ApiProperty({ type: [MeResponseMembershipRoleDto] }) roles!: MeResponseMembershipRoleDto[];
   @ApiProperty({ nullable: true }) name!: string | null;
+  @ApiProperty({ nullable: true }) badgeCode!: string | null;
   @ApiProperty() isActive!: boolean;
 }
 

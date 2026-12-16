@@ -37,12 +37,15 @@ export const listPaymentsSchema = z
       .min(1, 'Page size must be at least 1.')
       .default(25)
       .transform((value) => Math.min(value, 100)),
-    sortBy: z.enum(['number', 'paymentDate', 'customerName', 'method', 'status']).default('paymentDate'),
+    sortBy: z
+      .enum(['number', 'paymentDate', 'customerName', 'method', 'status'])
+      .default('paymentDate'),
     sortOrder: z.enum(['asc', 'desc']).default('desc'),
   })
   .strict()
   .refine(
-    (value) => value.dateFrom === undefined || value.dateTo === undefined || value.dateTo >= value.dateFrom,
+    (value) =>
+      value.dateFrom === undefined || value.dateTo === undefined || value.dateTo >= value.dateFrom,
     {
       message: 'The end date must not be before the start date.',
       path: ['dateTo'],

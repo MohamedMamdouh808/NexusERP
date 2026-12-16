@@ -3,6 +3,9 @@ import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { IdempotencyService } from './idempotency/idempotency.service';
 import { RetentionService } from './maintenance/retention.service';
+import { EmailService } from './mail/email.service';
+import { ConsoleErrorMonitor } from './error-monitoring/console-error-monitor';
+import { ErrorMonitor } from './error-monitoring/error-monitor';
 import { PrismaService } from './prisma/prisma.service';
 import { TransactionService } from './transaction/transaction.service';
 import { RequestIdentityService } from '../modules/auth/request-identity.service';
@@ -30,7 +33,17 @@ import { RequestIdentityService } from '../modules/auth/request-identity.service
     HealthService,
     RequestIdentityService,
     RetentionService,
+    EmailService,
+    { provide: ErrorMonitor, useClass: ConsoleErrorMonitor },
   ],
-  exports: [PrismaService, TransactionService, IdempotencyService, HealthService, RequestIdentityService],
+  exports: [
+    PrismaService,
+    TransactionService,
+    IdempotencyService,
+    HealthService,
+    RequestIdentityService,
+    EmailService,
+    ErrorMonitor,
+  ],
 })
 export class PlatformModule {}

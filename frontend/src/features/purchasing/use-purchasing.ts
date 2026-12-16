@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import * as purchasingClient from '../../services/purchasing-client';
 import type {
@@ -62,6 +62,7 @@ export function usePurchaseOrders(query: PurchaseOrderQuery) {
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -87,6 +88,7 @@ export function useGoodsReceipts(query: GoodsReceiptQuery, options?: { enabled?:
       return result.data;
     },
     enabled: options?.enabled,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -100,6 +102,8 @@ export function useCreatePurchaseOrder() {
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['purchaseOrders'] });
+      client.invalidateQueries({ queryKey: ['dashboard'] });
+      client.invalidateQueries({ queryKey: ['reports'] });
     },
   });
 }
@@ -114,6 +118,8 @@ export function useUpdatePurchaseOrder() {
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['purchaseOrders'] });
+      client.invalidateQueries({ queryKey: ['dashboard'] });
+      client.invalidateQueries({ queryKey: ['reports'] });
     },
   });
 }
@@ -128,6 +134,8 @@ export function useConfirmPurchaseOrder() {
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['purchaseOrders'] });
+      client.invalidateQueries({ queryKey: ['dashboard'] });
+      client.invalidateQueries({ queryKey: ['reports'] });
     },
   });
 }
@@ -142,6 +150,8 @@ export function useCancelPurchaseOrder() {
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['purchaseOrders'] });
+      client.invalidateQueries({ queryKey: ['dashboard'] });
+      client.invalidateQueries({ queryKey: ['reports'] });
     },
   });
 }
@@ -169,6 +179,8 @@ export function useReceiveGoods() {
       client.invalidateQueries({ queryKey: ['goodsReceipts'] });
       client.invalidateQueries({ queryKey: ['inventory', 'stockBalances'] });
       client.invalidateQueries({ queryKey: ['inventory', 'movements'] });
+      client.invalidateQueries({ queryKey: ['dashboard'] });
+      client.invalidateQueries({ queryKey: ['reports'] });
     },
   });
 }

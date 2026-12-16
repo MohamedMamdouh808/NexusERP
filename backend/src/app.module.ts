@@ -20,6 +20,8 @@ import { PurchasingModule } from './modules/purchasing/purchasing.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { InvoicingModule } from './modules/invoicing/invoicing.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { SavedViewsModule } from './modules/saved-views/saved-views.module';
 
 /**
  * The application root.
@@ -52,6 +54,8 @@ import { ReportsModule } from './modules/reports/reports.module';
     SalesModule,
     InvoicingModule,
     ReportsModule,
+    NotificationsModule,
+    SavedViewsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

@@ -8,6 +8,9 @@ import { listPurchaseOrders } from '../../services/purchasing-client';
 import { listProducts } from '../../services/products-client';
 import { listContacts, type Contact } from '../../services/contacts-client';
 import { listInvoices, listPayments } from '../../services/invoicing-client';
+import { hasPermission, useSession } from '../../services/auth-session';
+import { isModuleEnabled } from '../shell/module-availability';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { NAVIGATION, NAV_LABEL_KEYS, GROUP_LABEL_KEYS } from '../shell/navigation';
 import { Input } from './index';
 import { Icon } from './icon';
@@ -36,82 +39,83 @@ interface CommandItem {
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const session = useSession();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = 'command-palette-results';
   const normalized = query.trim().toLowerCase();
+  const debouncedNormalized = useDebouncedValue(normalized, 250);
   const { t } = useTranslation();
-  const searching = normalized.length >= 2;
+  const searching = open && debouncedNormalized.length >= 2;
 
-  // The palette searches the real domains for the real records (contacts,
-  // products, purchase orders) and the demonstration modules for their own
-  // demonstration records. A product result is a real product, so it opens the
-  // real catalogue.
+  const canReadProducts = hasPermission(session, 'products.read');
+  const canReadContacts = hasPermission(session, 'contacts.read');
+  const canReadPurchasing =
+    isModuleEnabled(session, 'purchasing') && hasPermission(session, 'purchasing.read');
+  const canReadSales = isModuleEnabled(session, 'sales') && hasPermission(session, 'sales.read');
+  const canReadInvoices =
+    isModuleEnabled(session, 'invoicing') && hasPermission(session, 'invoices.read');
+  const canReadPayments =
+    isModuleEnabled(session, 'invoicing') && hasPermission(session, 'payments.read');
+
+  // The palette searches only domains the signed-in user is permitted to read,
+  // debounced and cancellable via AbortSignal so typing never floods the API.
   const products = useQuery({
-    queryKey: ['command-palette', 'products', normalized],
-    queryFn: async () => {
-      const result = await listProducts({ search: normalized, page: 1, pageSize: 5 });
+    queryKey: ['command-palette', 'products', debouncedNormalized],
+    queryFn: async ({ signal }) => {
+      const result = await listProducts({ search: debouncedNormalized, page: 1, pageSize: 5 }, signal);
       if (!result.ok) return [];
       return result.data.items;
     },
-    enabled: searching,
+    enabled: searching && canReadProducts,
   });
-  // Contacts are a REAL domain now, so the palette searches the real service.
-  // A palette result that pointed at a mock contact would send the user to a
-  // record that does not exist.
   const contacts = useQuery({
-    queryKey: ['command-palette', 'contacts', normalized],
-    queryFn: async () => {
-      const result = await listContacts({ search: normalized, page: 1, pageSize: 5 });
-      // A palette search that fails shows no contacts - it does not raise an
-      // error state over a quick-jump palette, and it does not keep retrying.
+    queryKey: ['command-palette', 'contacts', debouncedNormalized],
+    queryFn: async ({ signal }) => {
+      const result = await listContacts({ search: debouncedNormalized, page: 1, pageSize: 5 }, signal);
       return result.ok ? result.data : { items: [], total: 0, page: 1, pageSize: 5 };
     },
-    enabled: searching,
+    enabled: searching && canReadContacts,
     retry: false,
   });
   const orders = useQuery({
-    queryKey: ['command-palette', 'purchase-orders', normalized],
-    queryFn: async () => {
-      const result = await listPurchaseOrders({ search: normalized, page: 1, pageSize: 5 });
-      // A palette search that fails shows no orders - it does not raise an
-      // error state over a quick-jump palette, and it does not keep retrying.
+    queryKey: ['command-palette', 'purchase-orders', debouncedNormalized],
+    queryFn: async ({ signal }) => {
+      const result = await listPurchaseOrders({ search: debouncedNormalized, page: 1, pageSize: 5 }, signal);
       if (!result.ok) return { items: [], total: 0, page: 1, pageSize: 5 };
       return result.data;
     },
-    enabled: searching,
+    enabled: searching && canReadPurchasing,
     retry: false,
   });
   const salesOrders = useQuery({
-    queryKey: ['command-palette', 'sales-orders', normalized],
-    queryFn: async () => {
-      const result = await listSalesOrders({ search: normalized, page: 1, pageSize: 5 });
+    queryKey: ['command-palette', 'sales-orders', debouncedNormalized],
+    queryFn: async ({ signal }) => {
+      const result = await listSalesOrders({ search: debouncedNormalized, page: 1, pageSize: 5 }, signal);
       return result.ok ? result.data : { items: [], total: 0, page: 1, pageSize: 5 };
     },
-    enabled: searching,
+    enabled: searching && canReadSales,
     retry: false,
   });
-  // Invoices and payments are REAL domains now, so the palette searches the real
-  // service; a search that fails shows nothing rather than a sample row.
   const invoices = useQuery({
-    queryKey: ['command-palette', 'invoices', normalized],
-    queryFn: async () => {
-      const result = await listInvoices({ search: normalized, page: 1, pageSize: 5 });
+    queryKey: ['command-palette', 'invoices', debouncedNormalized],
+    queryFn: async ({ signal }) => {
+      const result = await listInvoices({ search: debouncedNormalized, page: 1, pageSize: 5 }, signal);
       if (!result.ok) return { items: [], total: 0, page: 1, pageSize: 5, outstanding: '0.00', overdue: '0.00' };
       return result.data;
     },
-    enabled: searching,
+    enabled: searching && canReadInvoices,
     retry: false,
   });
   const payments = useQuery({
-    queryKey: ['command-palette', 'payments', normalized],
-    queryFn: async () => {
-      const result = await listPayments({ search: normalized, page: 1, pageSize: 5 });
+    queryKey: ['command-palette', 'payments', debouncedNormalized],
+    queryFn: async ({ signal }) => {
+      const result = await listPayments({ search: debouncedNormalized, page: 1, pageSize: 5 }, signal);
       if (!result.ok) return { items: [], total: 0, page: 1, pageSize: 5 };
       return result.data;
     },
-    enabled: searching,
+    enabled: searching && canReadPayments,
     retry: false,
   });
 

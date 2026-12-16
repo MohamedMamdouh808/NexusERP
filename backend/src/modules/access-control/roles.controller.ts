@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Header,
   HttpCode,
   HttpStatus,
   Req,
@@ -18,10 +19,7 @@ import { ERROR_CODES } from '@nexuserp/shared';
 import { RolesService } from './roles.service';
 import { AccessControlService } from './access-control.service';
 import type { SessionRequest } from '../auth/guards/session.guard';
-import {
-  requireOrganizationId,
-  requireUserId,
-} from '../../common/logging/request-context';
+import { requireOrganizationId, requireUserId } from '../../common/logging/request-context';
 
 /**
  * Roles and permissions endpoints. All require `roles.manage` (FR-011).
@@ -44,6 +42,7 @@ export class RolesController {
 
   /** List the system permission catalogue. */
   @Get('permissions')
+  @Header('Cache-Control', 'private, max-age=60')
   @RequirePermission('roles.manage')
   async listPermissions() {
     return this.service.listPermissions();
@@ -112,9 +111,7 @@ export class RolesController {
   /** Delete a custom role. System roles and assigned roles are protected. */
   @Delete(':id')
   @RequirePermission('roles.manage')
-  async deleteRole(
-    @Param('id') roleId: string,
-  ) {
+  async deleteRole(@Param('id') roleId: string) {
     return this.service.deleteRole({
       roleId,
       organizationId: requireOrganizationId(),

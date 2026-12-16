@@ -54,9 +54,9 @@ function idempotencyKeyOf(call: unknown[]): string {
   return headers['Idempotency-Key'] ?? '';
 }
 
-function stubPaymentApi(
-  post: (input: RequestInfo | URL, init?: RequestInit) => Response,
-): { keys: string[] } {
+function stubPaymentApi(post: (input: RequestInfo | URL, init?: RequestInit) => Response): {
+  keys: string[];
+} {
   const keys: string[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);

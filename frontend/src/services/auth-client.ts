@@ -78,6 +78,7 @@ export interface MeResult {
     readonly roles: readonly MembershipRole[];
     readonly isActive: boolean;
     readonly version: number;
+    readonly badgeCode?: string | null;
     /**
      * The member's display name in THIS organization. A name belongs to a
      * membership, not to the account, so the dashboard can greet a member

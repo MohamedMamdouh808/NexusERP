@@ -340,7 +340,7 @@ export class SalesService {
         const byProductId = new Map(orderLines.map((line) => [line.productId, line]));
 
         const productIds = Array.from(byProductId.keys()).sort();
-        await this.lockBalances(tx, organizationId, productIds);
+        await this.lockBalances(tx, organizationId, order.warehouseId, productIds);
 
         // Read all balances in one round trip (was N×2 queries: reserved + onHand per product).
         const balances = await this.balanceForProducts(tx, organizationId, order.warehouseId, productIds);
@@ -467,11 +467,11 @@ export class SalesService {
           );
         }
 
-        if (status !== 'DRAFT' && status !== 'CONFIRMED') {
+        if (status !== 'DRAFT' && status !== 'CONFIRMED' && status !== 'PARTIALLY_SHIPPED') {
           throw invalidTransition(status, 'cancel');
         }
 
-        if (status === 'CONFIRMED') {
+        if (status === 'CONFIRMED' || status === 'PARTIALLY_SHIPPED') {
           const orderLines = await tx.salesOrderLine.findMany({
             where: { organizationId, salesOrderId: order.id },
             select: { id: true },
@@ -573,7 +573,7 @@ export class SalesService {
         }
 
         const productIds = Array.from(new Set(orderLines.map((line) => line.productId))).sort();
-        await this.lockBalances(tx, organizationId, productIds);
+        await this.lockBalances(tx, organizationId, order.warehouseId, productIds);
 
         const number = await allocateSalesNumber(tx, organizationId, 'shipment');
         const shipment = await tx.shipment.create({
@@ -649,6 +649,122 @@ export class SalesService {
     return outcome.body;
   }
 
+  /** Partial shipment. Optional per-line quantities; omitted lines ship full remaining. */
+  async shipOrderPartial(
+    organizationId: string,
+    userId: string,
+    id: string,
+    idempotencyKey: string,
+    lines?: { salesOrderLineId: string; quantity: string }[],
+  ): Promise<ShipmentResponse> {
+    const endpoint = `/sales-orders/${id}/shipments`;
+    const requested = new Map<string, Prisma.Decimal>();
+    for (const reqLine of lines ?? []) {
+      requested.set(reqLine.salesOrderLineId, new Prisma.Decimal(reqLine.quantity));
+    }
+    const explicitLines = (lines ?? []).length > 0;
+
+    const outcome = await this.idempotency.runOnce(
+      { organizationId, endpoint, key: idempotencyKey, body: { lines: lines ?? [] } },
+      async (tx): Promise<{ status: number; body: ShipmentResponse }> => {
+        const order = await this.lockOrder(tx, organizationId, id);
+        if (order.status !== 'CONFIRMED' && order.status !== 'PARTIALLY_SHIPPED') {
+          throw invalidTransition(order.status, 'ship');
+        }
+
+        const orderLines = await this.lockOrderLines(tx, organizationId, order.id);
+        if (orderLines.length === 0) throw invalidTransition(order.status, 'ship');
+
+        const lineById = new Map(orderLines.map((line) => [line.id, line]));
+        for (const lineId of requested.keys()) {
+          if (!lineById.has(lineId)) throw invalidTransition(order.status, 'ship');
+        }
+
+        const lineIds = orderLines.map((line) => line.id);
+        const reservations = await tx.stockReservation.findMany({
+          where: { organizationId, salesOrderLineId: { in: lineIds }, status: 'ACTIVE' },
+          select: { id: true, salesOrderLineId: true, quantity: true },
+        });
+        const reservationByLineId = new Map(reservations.map((reservation) => [reservation.salesOrderLineId, reservation]));
+
+        const shipPlan = new Map<string, Prisma.Decimal>();
+        for (const line of orderLines) {
+          const remaining = line.quantity.minus(line.shippedQuantity);
+          if (remaining.lte(0)) continue;
+          if (explicitLines && !requested.has(line.id)) continue;
+          const requestedQty = explicitLines ? requested.get(line.id)! : remaining;
+          if (requestedQty.lte(0)) throw invalidTransition(order.status, 'ship');
+          if (requestedQty.greaterThan(remaining)) throw invalidTransition(order.status, 'ship');
+          const reservation = reservationByLineId.get(line.id);
+          if (!reservation || requestedQty.greaterThan(reservation.quantity)) throw invalidTransition(order.status, 'ship');
+          shipPlan.set(line.id, requestedQty);
+        }
+
+        if (shipPlan.size === 0) throw invalidTransition(order.status, 'ship');
+
+        const productIds = Array.from(new Set(orderLines.filter((line) => shipPlan.has(line.id)).map((line) => line.productId))).sort();
+        await this.lockBalances(tx, organizationId, order.warehouseId, productIds);
+
+        const number = await allocateSalesNumber(tx, organizationId, 'shipment');
+        const shipment = await tx.shipment.create({ data: { organizationId, number, salesOrderId: order.id, shippedById: userId } });
+
+        const shippedAfter = new Map<string, Prisma.Decimal>();
+        for (const line of orderLines) {
+          const shipQty = shipPlan.get(line.id);
+          if (shipQty === undefined) {
+            shippedAfter.set(line.id, line.shippedQuantity);
+            continue;
+          }
+
+          await this.inventory.postShipmentMovement({
+            tx, organizationId, userId, warehouseId: order.warehouseId, productId: line.productId,
+            quantity: shipQty, shipmentId: shipment.id, shipmentNumber: shipment.number,
+          });
+
+          await tx.shipmentLine.create({ data: { organizationId, shipmentId: shipment.id, salesOrderLineId: line.id, productId: line.productId, quantity: shipQty } });
+
+          const reservation = reservationByLineId.get(line.id)!;
+          const remainingReservation = reservation.quantity.minus(shipQty);
+          await tx.stockReservation.update({
+            where: { id: reservation.id },
+            // The table checks quantity > 0: a fully consumed hold keeps its
+            // quantity and only changes status (exactly as the full-ship path does).
+            data: remainingReservation.gt(0)
+              ? { quantity: remainingReservation, status: 'ACTIVE' }
+              : { status: 'CONSUMED' },
+          });
+
+          const shipped = line.shippedQuantity.plus(shipQty);
+          shippedAfter.set(line.id, shipped);
+          await tx.salesOrderLine.update({ where: { organizationId_id: { organizationId, id: line.id } }, data: { shippedQuantity: shipped } });
+        }
+
+        const allShipped = orderLines.every((line) => (shippedAfter.get(line.id) ?? line.shippedQuantity).gte(line.quantity));
+        const newStatus = allShipped ? 'SHIPPED' : 'PARTIALLY_SHIPPED';
+        const orderResult = await tx.salesOrder.update({
+          where: { organizationId_id: { organizationId, id: order.id } },
+          data: { status: newStatus, version: { increment: 1 } },
+        });
+
+        await this.audit.record({
+          organizationId, userId, action: AUDIT_ACTIONS.shipmentsPosted, recordType: 'shipment', recordId: shipment.id,
+          before: { status: order.status, version: order.version },
+          after: { status: orderResult.status, version: orderResult.version, shipmentNumber: shipment.number, partial: !allShipped },
+        });
+
+        return {
+          status: 201,
+          body: {
+            shipment: { id: shipment.id, number: shipment.number, shippedAt: shipment.shippedAt.toISOString() },
+            order: { id: orderResult.id, number: orderResult.number, status: orderResult.status, version: orderResult.version },
+          },
+        };
+      },
+    );
+
+    return outcome.body;
+  }
+
   // -----------------------------------------------------------------------
   // Reads
   // -----------------------------------------------------------------------
@@ -664,62 +780,63 @@ export class SalesService {
     const search = query.search === undefined ? undefined : escapeLike(query.search);
     const status = query.status ?? null;
 
-    const rows = await client.$queryRaw<
-      {
-        id: string;
-        number: string;
-        customerId: string;
-        customerName: string;
-        warehouseId: string;
-        warehouseName: string;
-        status: string;
-        orderDate: string;
-        total: string;
-        version: number;
-      }[]
-    >(Prisma.sql`
-      SELECT
-        o."id"::text AS "id",
-        o."number",
-        o."customer_id"::text AS "customerId",
-        c."name" AS "customerName",
-        o."warehouse_id"::text AS "warehouseId",
-        w."name" AS "warehouseName",
-        o."status",
-        o."order_date"::text AS "orderDate",
-        o."total"::text AS "total",
-        o."version"
-      FROM "sales_orders" o
-      JOIN "contacts" c
-        ON c."organization_id" = o."organization_id" AND c."id" = o."customer_id"
-      JOIN "warehouses" w
-        ON w."organization_id" = o."organization_id" AND w."id" = o."warehouse_id"
-      WHERE o."organization_id" = ${organizationId}::uuid
-        AND (${status}::text IS NULL OR o."status" = ${status})
-        AND (
-          ${search}::text IS NULL
-          OR o."number" ILIKE ${search}
-          OR c."name" ILIKE ${search}
-        )
-      ORDER BY ${Prisma.raw(salesOrderSortColumn(query.sortBy))} ${Prisma.raw(
-        query.sortOrder === 'desc' ? 'DESC' : 'ASC',
-      )}, o."number" ASC, o."id" ASC
-      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-    `);
-
-    const totalRows = await client.$queryRaw<{ count: number }[]>(Prisma.sql`
-      SELECT COUNT(*)::int AS "count"
-      FROM "sales_orders" o
-      JOIN "contacts" c
-        ON c."organization_id" = o."organization_id" AND c."id" = o."customer_id"
-      WHERE o."organization_id" = ${organizationId}::uuid
-        AND (${status}::text IS NULL OR o."status" = ${status})
-        AND (
-          ${search}::text IS NULL
-          OR o."number" ILIKE ${search}
-          OR c."name" ILIKE ${search}
-        )
-    `);
+    const [rows, totalRows] = await Promise.all([
+      client.$queryRaw<
+        {
+          id: string;
+          number: string;
+          customerId: string;
+          customerName: string;
+          warehouseId: string;
+          warehouseName: string;
+          status: string;
+          orderDate: string;
+          total: string;
+          version: number;
+        }[]
+      >(Prisma.sql`
+        SELECT
+          o."id"::text AS "id",
+          o."number",
+          o."customer_id"::text AS "customerId",
+          c."name" AS "customerName",
+          o."warehouse_id"::text AS "warehouseId",
+          w."name" AS "warehouseName",
+          o."status",
+          o."order_date"::text AS "orderDate",
+          o."total"::text AS "total",
+          o."version"
+        FROM "sales_orders" o
+        JOIN "contacts" c
+          ON c."organization_id" = o."organization_id" AND c."id" = o."customer_id"
+        JOIN "warehouses" w
+          ON w."organization_id" = o."organization_id" AND w."id" = o."warehouse_id"
+        WHERE o."organization_id" = ${organizationId}::uuid
+          AND (${status}::text IS NULL OR o."status" = ${status})
+          AND (
+            ${search}::text IS NULL
+            OR o."number" ILIKE ${search}
+            OR c."name" ILIKE ${search}
+          )
+        ORDER BY ${Prisma.raw(salesOrderSortColumn(query.sortBy))} ${Prisma.raw(
+          query.sortOrder === 'desc' ? 'DESC' : 'ASC',
+        )}, o."number" ASC, o."id" ASC
+        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+      `),
+      client.$queryRaw<{ count: number }[]>(Prisma.sql`
+        SELECT COUNT(*)::int AS "count"
+        FROM "sales_orders" o
+        JOIN "contacts" c
+          ON c."organization_id" = o."organization_id" AND c."id" = o."customer_id"
+        WHERE o."organization_id" = ${organizationId}::uuid
+          AND (${status}::text IS NULL OR o."status" = ${status})
+          AND (
+            ${search}::text IS NULL
+            OR o."number" ILIKE ${search}
+            OR c."name" ILIKE ${search}
+          )
+      `),
+    ]);
     const total = totalRows[0]?.count ?? 0;
 
     return {
@@ -800,6 +917,7 @@ export class SalesService {
     const client = this.transaction.getClient();
     const order = await client.salesOrder.findUnique({
       where: { organizationId_id: { organizationId, id } },
+      relationLoadStrategy: 'join',
       select: {
         id: true,
         number: true,
@@ -818,39 +936,42 @@ export class SalesService {
       throw new NotFoundException('Sales order not found.');
     }
 
-    const lines = await client.salesOrderLine.findMany({
-      where: { organizationId, salesOrderId: order.id },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: {
-        id: true,
-        productId: true,
-        quantity: true,
-        unitPrice: true,
-        lineTotal: true,
-        product: { select: { sku: true, name: true } },
-      },
-    });
-
-    const shipments = await client.shipment.findMany({
-      where: { organizationId, salesOrderId: order.id },
-      orderBy: [{ shippedAt: 'desc' }, { number: 'desc' }],
-      select: {
-        id: true,
-        number: true,
-        shippedAt: true,
-        shippedBy: { select: { email: true } },
-        lines: {
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          select: {
-            id: true,
-            salesOrderLineId: true,
-            productId: true,
-            quantity: true,
-            product: { select: { sku: true, name: true } },
+    const [lines, shipments] = await Promise.all([
+      client.salesOrderLine.findMany({
+        where: { organizationId, salesOrderId: order.id },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        relationLoadStrategy: 'join',
+        select: {
+          id: true,
+          productId: true,
+          quantity: true,
+          unitPrice: true,
+          lineTotal: true,
+          product: { select: { sku: true, name: true } },
+        },
+      }),
+      client.shipment.findMany({
+        where: { organizationId, salesOrderId: order.id },
+        orderBy: [{ shippedAt: 'desc' }, { number: 'desc' }],
+        relationLoadStrategy: 'join',
+        select: {
+          id: true,
+          number: true,
+          shippedAt: true,
+          shippedBy: { select: { email: true } },
+          lines: {
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: {
+              id: true,
+              salesOrderLineId: true,
+              productId: true,
+              quantity: true,
+              product: { select: { sku: true, name: true } },
+            },
           },
         },
-      },
-    });
+      }),
+    ]);
 
     return {
       id: order.id,
@@ -910,21 +1031,22 @@ export class SalesService {
     const startDate = query.startDate === undefined ? null : query.startDate;
     const endDate = query.endDate === undefined ? null : query.endDate;
 
-    const rows = await client.$queryRaw<
-      {
-        id: string;
-        number: string;
-        orderId: string;
-        orderNumber: string;
-        customerId: string;
-        customerName: string;
-        warehouseId: string;
-        warehouseName: string;
-        shippedAt: Date;
-        user: string;
-        lineCount: number;
-      }[]
-    >(Prisma.sql`
+    const [rows, totalRows] = await Promise.all([
+      client.$queryRaw<
+        {
+          id: string;
+          number: string;
+          orderId: string;
+          orderNumber: string;
+          customerId: string;
+          customerName: string;
+          warehouseId: string;
+          warehouseName: string;
+          shippedAt: Date;
+          user: string;
+          lineCount: number;
+        }[]
+      >(Prisma.sql`
       SELECT
         s."id"::text AS "id",
         s."number",
@@ -951,38 +1073,38 @@ export class SalesService {
         WHERE sl."organization_id" = s."organization_id"
           AND sl."shipment_id" = s."id"
       ) l ON true
-      WHERE s."organization_id" = ${organizationId}::uuid
-        AND (${startDate}::date IS NULL OR s."shipped_at"::date >= ${startDate}::date)
-        AND (${endDate}::date IS NULL OR s."shipped_at"::date <= ${endDate}::date)
-        AND (
-          ${search}::text IS NULL
-          OR s."number" ILIKE ${search}
-          OR o."number" ILIKE ${search}
-          OR c."name" ILIKE ${search}
-        )
-      ORDER BY ${Prisma.raw(shipmentSortColumn(query.sortBy))} ${Prisma.raw(
-        query.sortOrder === 'asc' ? 'ASC' : 'DESC',
-      )}, s."number" ASC, s."id" ASC
-      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-    `);
-
-    const totalRows = await client.$queryRaw<{ count: number }[]>(Prisma.sql`
-      SELECT COUNT(*)::int AS "count"
-      FROM "shipments" s
-      JOIN "sales_orders" o
-        ON o."organization_id" = s."organization_id" AND o."id" = s."sales_order_id"
-      JOIN "contacts" c
-        ON c."organization_id" = o."organization_id" AND c."id" = o."customer_id"
-      WHERE s."organization_id" = ${organizationId}::uuid
-        AND (${startDate}::date IS NULL OR s."shipped_at"::date >= ${startDate}::date)
-        AND (${endDate}::date IS NULL OR s."shipped_at"::date <= ${endDate}::date)
-        AND (
-          ${search}::text IS NULL
-          OR s."number" ILIKE ${search}
-          OR o."number" ILIKE ${search}
-          OR c."name" ILIKE ${search}
-        )
-    `);
+        WHERE s."organization_id" = ${organizationId}::uuid
+          AND (${startDate}::date IS NULL OR s."shipped_at" >= ${startDate}::date)
+          AND (${endDate}::date IS NULL OR s."shipped_at" < (${endDate}::date + 1))
+          AND (
+            ${search}::text IS NULL
+            OR s."number" ILIKE ${search}
+            OR o."number" ILIKE ${search}
+            OR c."name" ILIKE ${search}
+          )
+        ORDER BY ${Prisma.raw(shipmentSortColumn(query.sortBy))} ${Prisma.raw(
+          query.sortOrder === 'asc' ? 'ASC' : 'DESC',
+        )}, s."number" ASC, s."id" ASC
+        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+      `),
+      client.$queryRaw<{ count: number }[]>(Prisma.sql`
+        SELECT COUNT(*)::int AS "count"
+        FROM "shipments" s
+        JOIN "sales_orders" o
+          ON o."organization_id" = s."organization_id" AND o."id" = s."sales_order_id"
+        JOIN "contacts" c
+          ON c."organization_id" = o."organization_id" AND c."id" = o."customer_id"
+        WHERE s."organization_id" = ${organizationId}::uuid
+          AND (${startDate}::date IS NULL OR s."shipped_at" >= ${startDate}::date)
+          AND (${endDate}::date IS NULL OR s."shipped_at" < (${endDate}::date + 1))
+          AND (
+            ${search}::text IS NULL
+            OR s."number" ILIKE ${search}
+            OR o."number" ILIKE ${search}
+            OR c."name" ILIKE ${search}
+          )
+      `),
+    ]);
     const total = totalRows[0]?.count ?? 0;
 
     return {
@@ -1015,6 +1137,7 @@ export class SalesService {
     const client = this.transaction.getClient();
     const shipment = await client.shipment.findUnique({
       where: { organizationId_id: { organizationId, id } },
+      relationLoadStrategy: 'join',
       select: {
         id: true,
         number: true,
@@ -1084,38 +1207,34 @@ export class SalesService {
     customerId: string;
     warehouseId: string;
   }> {
-    const locked = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
-      SELECT "id"
+    const locked = await tx.$queryRaw<
+      {
+        id: string;
+        number: string;
+        status: string;
+        version: number;
+        customerId: string;
+        warehouseId: string;
+      }[]
+    >(Prisma.sql`
+      SELECT
+        "id"::text AS "id",
+        "number",
+        "status",
+        "version",
+        "customer_id"::text AS "customerId",
+        "warehouse_id"::text AS "warehouseId"
       FROM "sales_orders"
       WHERE "organization_id" = ${organizationId}::uuid
         AND "id" = ${id}::uuid
-        FOR UPDATE
+      FOR UPDATE
     `);
 
-    if (locked.length === 0) {
+    const row = locked[0];
+    if (!row) {
       throw new NotFoundException('Sales order not found.');
     }
-
-    const row = await tx.salesOrder.findUniqueOrThrow({
-      where: { organizationId_id: { organizationId, id } },
-      select: {
-        id: true,
-        number: true,
-        status: true,
-        version: true,
-        customerId: true,
-        warehouseId: true,
-      },
-    });
-
-    return {
-      id: row.id,
-      number: row.number,
-      status: row.status,
-      version: row.version,
-      customerId: row.customerId,
-      warehouseId: row.warehouseId,
-    };
+    return row;
   }
 
   private async lockOrderLines(
@@ -1128,6 +1247,7 @@ export class SalesService {
     productSku: string;
     productName: string;
     quantity: Prisma.Decimal;
+    shippedQuantity: Prisma.Decimal;
     unitPrice: Prisma.Decimal;
   }[]> {
     const rows = await tx.$queryRaw<{
@@ -1136,9 +1256,10 @@ export class SalesService {
       product_sku: string;
       product_name: string;
       quantity: Prisma.Decimal;
+      shipped_quantity: Prisma.Decimal;
       unit_price: Prisma.Decimal;
     }[]>(Prisma.sql`
-      SELECT l."id", l."product_id", p."sku" AS "product_sku", p."name" AS "product_name", l."quantity", l."unit_price"
+      SELECT l."id", l."product_id", p."sku" AS "product_sku", p."name" AS "product_name", l."quantity", l."shipped_quantity", l."unit_price"
       FROM "sales_order_lines" l
       JOIN "products" p
         ON p."organization_id" = l."organization_id"
@@ -1155,6 +1276,7 @@ export class SalesService {
       productSku: row.product_sku,
       productName: row.product_name,
       quantity: row.quantity,
+      shippedQuantity: row.shipped_quantity ?? new Prisma.Decimal(0),
       unitPrice: row.unit_price,
     }));
   }
@@ -1162,6 +1284,7 @@ export class SalesService {
   private async lockBalances(
     tx: TransactionClient,
     organizationId: string,
+    warehouseId: string,
     productIds: readonly string[],
   ): Promise<void> {
     if (productIds.length === 0) return;
@@ -1171,9 +1294,11 @@ export class SalesService {
         SELECT "organization_id"
         FROM "stock_balances"
         WHERE "organization_id" = ${organizationId}::uuid
+          AND "warehouse_id" = ${warehouseId}::uuid
           AND "product_id" IN (${Prisma.join(
             productIds.map((id) => Prisma.sql`${id}::uuid`),
           )})
+        ORDER BY "product_id" ASC
         FOR UPDATE
       `,
     );
@@ -1408,3 +1533,4 @@ function invalidTransition(status: string, action: string): AppException {
     'This action is not available while the order is in its current state.',
   );
 }
+

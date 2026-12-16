@@ -3,7 +3,10 @@ import { Prisma } from '@prisma/client';
 import { AUDIT_ACTIONS, ERROR_CODES, type ErrorDetail } from '@nexuserp/shared';
 
 import { AppException } from '../../common/errors/all-exceptions.filter';
-import { TransactionService, type TransactionClient } from '../../platform/transaction/transaction.service';
+import {
+  TransactionService,
+  type TransactionClient,
+} from '../../platform/transaction/transaction.service';
 import { IdempotencyService } from '../../platform/idempotency/idempotency.service';
 import { AuditService } from '../audit/audit.service';
 import { ContactsService } from '../contacts/contacts.service';
@@ -161,18 +164,63 @@ export class InvoicingService {
     });
   }
 
+  /** Data for PDF export. No internal ids. */
+  async getInvoicePdfData(
+    organizationId: string,
+    id: string,
+    organizationContext?: { name: string; currencyCode: string },
+  ): Promise<{ detail: InvoiceDetailResponse; organizationName: string; currencyCode: string }> {
+    const detail = await this.getInvoiceDetail(organizationId, id);
+    if (organizationContext) {
+      return {
+        detail,
+        organizationName: organizationContext.name,
+        currencyCode: organizationContext.currencyCode,
+      };
+    }
+    const tx = this.transaction.getClient();
+    const organization = await tx.organization.findUnique({
+      where: { id: organizationId },
+      select: { name: true, currencyCode: true },
+    });
+    return {
+      detail,
+      organizationName: organization?.name ?? 'NexusERP',
+      currencyCode: organization?.currencyCode ?? 'USD',
+    };
+  }
+
   /** The full invoice: lines, derived balances, allocations and void trail. */
   async getInvoiceDetail(organizationId: string, id: string): Promise<InvoiceDetailResponse> {
-    return this.transaction.runInTransaction(async (tx) => {
-      const invoice = await tx.invoice.findUnique({
-        where: { organizationId_id: { organizationId, id } },
-        select: INVOICE_ROW_SELECT,
-      });
-      if (invoice === null) {
-        throw new NotFoundException('Invoice not found.');
-      }
-      return this.invoiceDetail(tx, organizationId, invoice);
+    const client = this.transaction.getClient();
+    const invoice = await client.invoice.findUnique({
+      where: { organizationId_id: { organizationId, id } },
+      select: INVOICE_ROW_SELECT,
     });
+    if (invoice === null) {
+      throw new NotFoundException('Invoice not found.');
+    }
+    return this.invoiceDetail(client, organizationId, invoice);
+  }
+
+  /** Resolves an issued invoice by its human-readable document number within the organization. */
+  async getInvoiceByNumber(organizationId: string, rawNumber: string): Promise<InvoiceDetailResponse> {
+    const number = rawNumber.trim().toUpperCase();
+    if (number === '') {
+      throw new NotFoundException('Invoice not found.');
+    }
+    const client = this.transaction.getClient();
+    const invoice = await client.invoice.findFirst({
+      where: {
+        organizationId,
+        number: { equals: number, mode: 'insensitive' },
+      },
+      select: INVOICE_ROW_SELECT,
+    });
+    if (invoice === null) {
+      throw new NotFoundException('Invoice not found.');
+    }
+    return this.invoiceDetail(client, organizationId, invoice);
   }
 
   /**
@@ -287,7 +335,10 @@ export class InvoicingService {
    * organization's customer is answered as "not found". Read in one
    * transaction so the ownership check and the rows come from one snapshot.
    */
-  async listOpenInvoices(organizationId: string, customerId: string): Promise<OpenInvoiceResponse[]> {
+  async listOpenInvoices(
+    organizationId: string,
+    customerId: string,
+  ): Promise<OpenInvoiceResponse[]> {
     return this.transaction.runInTransaction(async (tx) => {
       const customer = await tx.contact.findUnique({
         where: { organizationId_id: { organizationId, id: customerId } },
@@ -465,7 +516,10 @@ export class InvoicingService {
         if (invoice.status === 'PARTIALLY_PAID' || invoice.status === 'PAID') {
           throw invoiceHasPayments();
         }
-        if (invoice.status === 'ISSUED' && (await this.activeAllocationCount(tx, organizationId, id)) > 0) {
+        if (
+          invoice.status === 'ISSUED' &&
+          (await this.activeAllocationCount(tx, organizationId, id)) > 0
+        ) {
           throw invoiceHasPayments();
         }
 
@@ -540,7 +594,11 @@ export class InvoicingService {
       async (tx) => {
         const amount = new Prisma.Decimal(dto.amount);
         if (amount.lessThanOrEqualTo(new Prisma.Decimal(0))) {
-          throw validationError('amount', 'AMOUNT_NOT_POSITIVE', 'The payment amount must be greater than zero.');
+          throw validationError(
+            'amount',
+            'AMOUNT_NOT_POSITIVE',
+            'The payment amount must be greater than zero.',
+          );
         }
 
         const paymentDate = parseDate(dto.paymentDate);
@@ -678,7 +736,7 @@ export class InvoicingService {
 
   /** One payment with its allocations and its reversal block. */
   async getPaymentDetail(organizationId: string, id: string): Promise<PaymentDetailResponse> {
-    return this.transaction.runInTransaction((tx) => this.paymentDetail(tx, organizationId, id));
+    return this.paymentDetail(this.transaction.getClient(), organizationId, id);
   }
 
   /**
@@ -828,7 +886,9 @@ export class InvoicingService {
           throw paymentAlreadyReversed();
         }
 
-        const invoiceIds = [...new Set(payment.allocations.map((allocation) => allocation.invoiceId))].sort();
+        const invoiceIds = [
+          ...new Set(payment.allocations.map((allocation) => allocation.invoiceId)),
+        ].sort();
         const invoices: InvoiceRowState[] = [];
         for (const invoiceId of invoiceIds) {
           invoices.push(await this.lockInvoice(tx, organizationId, invoiceId));
@@ -898,20 +958,52 @@ export class InvoicingService {
     organizationId: string,
     id: string,
   ): Promise<InvoiceRowState> {
-    const locked = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
-      SELECT "id"
+    const locked = await tx.$queryRaw<
+      Array<{
+        id: string;
+        number: string | null;
+        salesOrderId: string;
+        customerId: string;
+        status: string;
+        issueDate: Date | null;
+        dueDate: Date | null;
+        total: unknown;
+        voidReason: string | null;
+        voidedAt: Date | null;
+        voidedById: string | null;
+        version: number;
+        createdAt: Date;
+        updatedAt: Date;
+      }>
+    >(Prisma.sql`
+      SELECT
+        "id"::text AS "id",
+        "number",
+        "sales_order_id"::text AS "salesOrderId",
+        "customer_id"::text AS "customerId",
+        "status",
+        "issue_date" AS "issueDate",
+        "due_date" AS "dueDate",
+        "total",
+        "void_reason" AS "voidReason",
+        "voided_at" AS "voidedAt",
+        "voided_by"::text AS "voidedById",
+        "version",
+        "created_at" AS "createdAt",
+        "updated_at" AS "updatedAt"
       FROM "invoices"
       WHERE "organization_id" = ${organizationId}::uuid
         AND "id" = ${id}::uuid
       FOR UPDATE
     `);
-    if (locked.length === 0) {
+    const row = locked[0];
+    if (!row) {
       throw new NotFoundException('Invoice not found.');
     }
-    return tx.invoice.findUniqueOrThrow({
-      where: { organizationId_id: { organizationId, id } },
-      select: INVOICE_ROW_SELECT,
-    });
+    return {
+      ...row,
+      total: new Prisma.Decimal(String(row.total)),
+    };
   }
 
   /**
@@ -924,7 +1016,12 @@ export class InvoicingService {
     tx: TransactionClient,
     organizationId: string,
     invoiceId: string,
-  ): Promise<{ total: Prisma.Decimal; allocated: Prisma.Decimal; balance: Prisma.Decimal; isOverdue: boolean }> {
+  ): Promise<{
+    total: Prisma.Decimal;
+    allocated: Prisma.Decimal;
+    balance: Prisma.Decimal;
+    isOverdue: boolean;
+  }> {
     const rows = await tx.$queryRaw<
       { total: unknown; allocated: unknown; balance: unknown; is_overdue: boolean }[]
     >(Prisma.sql`
@@ -979,6 +1076,7 @@ export class InvoicingService {
       tx.invoiceLine.findMany({
         where: { organizationId, invoiceId: invoice.id },
         orderBy: [{ sequence: 'asc' }],
+        relationLoadStrategy: 'join',
         select: {
           id: true,
           productId: true,
@@ -991,6 +1089,7 @@ export class InvoicingService {
       tx.paymentAllocation.findMany({
         where: { organizationId, invoiceId: invoice.id },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        relationLoadStrategy: 'join',
         select: {
           id: true,
           paymentId: true,
@@ -1017,17 +1116,15 @@ export class InvoicingService {
       status: invoice.status,
       issueDate: toDateString(invoice.issueDate),
       dueDate: toDateString(invoice.dueDate),
-      lines: lines.map(
-        (line): InvoiceLineResponse => ({
-          id: line.id,
-          productId: line.productId,
-          productSku: line.product.sku,
-          productName: line.product.name,
-          quantity: line.quantity.toFixed(3),
-          unitPrice: line.unitPrice.toFixed(4),
-          lineTotal: line.lineTotal.toFixed(2),
-        }),
-      ),
+      lines: lines.map((line): InvoiceLineResponse => ({
+        id: line.id,
+        productId: line.productId,
+        productSku: line.product.sku,
+        productName: line.product.name,
+        quantity: line.quantity.toFixed(3),
+        unitPrice: line.unitPrice.toFixed(4),
+        lineTotal: line.lineTotal.toFixed(2),
+      })),
       total: invoice.total.toFixed(2),
       paid: balance.allocated.toFixed(2),
       balance: balance.balance.toFixed(2),
@@ -1037,16 +1134,14 @@ export class InvoicingService {
       voidedBy: invoice.voidedById,
       version: invoice.version,
       label: INVOICE_LABEL,
-      paymentsApplied: allocations.map(
-        (allocation): PaymentAppliedResponse => ({
-          allocationId: allocation.id,
-          paymentId: allocation.paymentId,
-          paymentNumber: allocation.payment.number,
-          paymentDate: toDateString(allocation.payment.paymentDate)!,
-          amount: allocation.amount.toFixed(2),
-          reversed: allocation.payment.reversal !== null,
-        }),
-      ),
+      paymentsApplied: allocations.map((allocation): PaymentAppliedResponse => ({
+        allocationId: allocation.id,
+        paymentId: allocation.paymentId,
+        paymentNumber: allocation.payment.number,
+        paymentDate: toDateString(allocation.payment.paymentDate)!,
+        amount: allocation.amount.toFixed(2),
+        reversed: allocation.payment.reversal !== null,
+      })),
       createdAt: invoice.createdAt.toISOString(),
       updatedAt: invoice.updatedAt.toISOString(),
     };
@@ -1060,6 +1155,7 @@ export class InvoicingService {
   ): Promise<PaymentDetailResponse> {
     const payment = await tx.payment.findUnique({
       where: { organizationId_id: { organizationId, id: paymentId } },
+      relationLoadStrategy: 'join',
       select: {
         id: true,
         number: true,
@@ -1098,15 +1194,13 @@ export class InvoicingService {
       method: payment.method,
       reference: payment.reference,
       status: payment.reversal === null ? 'RECORDED' : 'REVERSED',
-      allocations: payment.allocations.map(
-        (allocation): PaymentAllocationResponse => ({
-          id: allocation.id,
-          invoiceId: allocation.invoiceId,
-          invoiceNumber: allocation.invoice.number,
-          amount: allocation.amount.toFixed(2),
-          reversed: payment.reversal !== null,
-        }),
-      ),
+      allocations: payment.allocations.map((allocation): PaymentAllocationResponse => ({
+        id: allocation.id,
+        invoiceId: allocation.invoiceId,
+        invoiceNumber: allocation.invoice.number,
+        amount: allocation.amount.toFixed(2),
+        reversed: payment.reversal !== null,
+      })),
       reversal:
         payment.reversal === null
           ? null

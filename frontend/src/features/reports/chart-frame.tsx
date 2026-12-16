@@ -97,7 +97,7 @@ export function ChartFrame({
         </>
       }
     >
-      <p className="chart-frame__summary">{summary}</p>
+      <p className="chart-frame__summary sr-only">{summary}</p>
       {isEmpty ? (
         <div className="chart-frame__empty" role="status">
           <p className="chart-frame__empty-title">{emptyTitle}</p>

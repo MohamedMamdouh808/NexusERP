@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 
-import { getPerformanceContext, getRequestId } from '../../common/logging/request-context';
+import {
+  getPerformanceContext,
+  getRequestId,
+  isPerformanceInstrumentationEnabled,
+} from '../../common/logging/request-context';
 import { maskQueryText } from '../observability/query-text';
 
 /**
@@ -19,9 +23,10 @@ export class PrismaService extends PrismaClient {
   private readonly logger = new Logger(PrismaService.name);
 
   constructor() {
+    const instrumentQueries = isPerformanceInstrumentationEnabled();
     super({
       log: [
-        { emit: 'event', level: 'query' },
+        ...(instrumentQueries ? [{ emit: 'event' as const, level: 'query' as const }] : []),
         ...(process.env.NODE_ENV === 'development'
           ? [{ emit: 'event' as const, level: 'warn' as const }]
           : []),
@@ -29,25 +34,27 @@ export class PrismaService extends PrismaClient {
       ],
     });
 
-    // The query event fires for every query — model AND raw, inside and
-    // outside interactive transactions — so it is the one safe place to count
-    // queries and accumulate DB time without touching client method bindings.
-    (this as unknown as { $on: (event: string, cb: (e: Prisma.QueryEvent) => void) => void }).$on(
-      'query',
-      (event: Prisma.QueryEvent) => {
-        const context = getPerformanceContext();
-        if (context) {
-          context.queryCount += 1;
-          context.dbTimeMs += event.duration;
-        }
-        if (process.env.NODE_ENV !== 'production') {
-          const requestId = getRequestId() ?? 'outside-request';
-          this.logger.debug(
-            `${maskQueryText(event.query)} (${event.duration.toFixed(1)}ms, request ${requestId})`,
-          );
-        }
-      },
-    );
+    if (instrumentQueries) {
+      // The query event fires for every query — model AND raw, inside and
+      // outside interactive transactions — so it is the one safe place to count
+      // queries and accumulate DB time without touching client method bindings.
+      (this as unknown as { $on: (event: string, cb: (e: Prisma.QueryEvent) => void) => void }).$on(
+        'query',
+        (event: Prisma.QueryEvent) => {
+          const context = getPerformanceContext();
+          if (context) {
+            context.queryCount += 1;
+            context.dbTimeMs += event.duration;
+          }
+          if (process.env.NODE_ENV !== 'production') {
+            const requestId = getRequestId() ?? 'outside-request';
+            this.logger.debug(
+              `${maskQueryText(event.query)} (${event.duration.toFixed(1)}ms, request ${requestId})`,
+            );
+          }
+        },
+      );
+    }
   }
 
   async onModuleInit(): Promise<void> {

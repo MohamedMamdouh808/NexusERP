@@ -2,11 +2,11 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import {
   Badge,
-  Card,
+  Button,
   ConfirmDialog,
   DataTable,
   EmptyState,
@@ -18,8 +18,9 @@ import {
   ToastStack,
   useToasts,
 } from '../../components/ui';
-import type { Column,  } from '../../components/ui';
-import { compactQuantity } from '../../lib/quantity';
+import { SavedViews } from '../../components/ui/saved-views';
+import type { Column } from '../../components/ui';
+import { centsToString, compactQuantity, toCents } from '../../lib/quantity';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
 import { useCancelPurchaseOrder, useConfirmPurchaseOrder, usePurchaseOrders } from './use-purchasing';
@@ -143,9 +144,9 @@ export function OrdersTab() {
         header: t('purchasing.orders.columns.poNumber'),
         sortable: true,
         render: (row) => (
-          <a href={`/purchasing/${row.id}`} className="inventory-product-link">
-            <span className="mono">{row.number}</span>
-          </a>
+          <Link to={`/purchasing/${row.id}`} className="doc-number">
+            {row.number}
+          </Link>
         ),
       },
       { key: 'supplier', header: t('purchasing.orders.columns.supplier'), sortable: true, render: (row) => row.supplierName },
@@ -200,7 +201,20 @@ export function OrdersTab() {
       ? (error as Error & { requestId: string; status?: number })
       : undefined;
 
-  const hasFilters = search !== '' || status !== '';
+  const hasFilters = searchInput.trim() !== '' || status !== '';
+  const pendingCount = orders.filter((o) => o.status === 'CONFIRMED' || o.status === 'PARTIALLY_RECEIVED').length;
+  const pageTotalCents = orders.reduce((sum, o) => sum + toCents(o.total), 0n);
+  const pageTotal = formatMoneyLocalized(centsToString(pageTotalCents), currency, 2);
+  const poViewState = { search, status } as const;
+  const restorePoView = (view: typeof poViewState) => {
+    setSearch(view.search);
+    setStatus(view.status);
+    setPage(1);
+  };
+  const poViewName = (view: typeof poViewState) =>
+    [view.status ? t(`purchasing.status.${view.status}`) : '', view.search].filter(Boolean).join(' · ') ||
+    t('invoicing.savedView.savedView');
+
   const rows: OrderRow[] = orders.map((order) => ({
     id: order.id,
     number: order.number,
@@ -222,20 +236,95 @@ export function OrdersTab() {
   return (
     <div className="orders-tab" aria-label={t('purchasing.orders.sectionAria')}>
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
-      {isPending ? (
-        <Card title={t('purchasing.orders.title')}>
-          <Skeleton label={t('purchasing.orders.loading')} />
-        </Card>
-      ) : isError || data === undefined ? (
-        <Card title={t('purchasing.orders.title')}>
-          <ErrorState
-            message={error instanceof Error ? error.message : t('purchasing.orders.loadError')}
-            requestId={apiFailure?.requestId} status={apiFailure?.status}
-            onRetry={() => {
-              void refetch();
+      {!isPending && !isError && data !== undefined && (
+        <div className="invoice-metrics">
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('purchasing.orders.title')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{total}</strong>
+          </div>
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('purchasing.status.CONFIRMED')} / {t('purchasing.status.PARTIALLY_RECEIVED')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{pendingCount}</strong>
+          </div>
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('purchasing.orders.columns.total')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{pageTotal}</strong>
+          </div>
+        </div>
+      )}
+      <div className="invoice-status-chips" role="group" aria-label={t('purchasing.orders.filters.status')}>
+        <button
+          type="button"
+          className={status === '' ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
+          aria-pressed={status === ''}
+          onClick={() => {
+            setStatus('');
+            setPage(1);
+          }}
+        >
+          {t('invoicing.invoices.allFilterChip')}
+        </button>
+        {STATUSES.map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={status === value ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
+            aria-pressed={status === value}
+            onClick={() => {
+              setStatus(value);
+              setPage(1);
             }}
+          >
+            {t(`purchasing.status.${value}`)}
+          </button>
+        ))}
+      </div>
+      <div className="invoice-toolbar">
+        <Input
+          id="order-search"
+          label={t('purchasing.orders.filters.search')}
+          placeholder={t('purchasing.orders.filters.searchPlaceholder')}
+          value={searchInput}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
+        />
+        <Select
+          id="order-status"
+          label={t('purchasing.orders.filters.status')}
+          options={STATUSES.map((value) => ({ value, label: t(`purchasing.status.${value}`) }))}
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setPage(1);
+          }}
+          placeholder={t('purchasing.orders.filters.allStatuses')}
+        />
+        <div className="invoice-toolbar__actions">
+          {hasFilters && (
+            <Button type="button" variant="secondary" onClick={clearFilters}>
+              {t('common.form.clearFilters')}
+            </Button>
+          )}
+          <SavedViews
+            storageKey="nexuserp-purchasing-views"
+            current={poViewState}
+            nameFor={poViewName}
+            onSelect={restorePoView}
           />
-        </Card>
+        </div>
+      </div>
+      {isPending ? (
+        <Skeleton label={t('purchasing.orders.loading')} />
+      ) : isError || data === undefined ? (
+        <ErrorState
+          message={error instanceof Error ? error.message : t('purchasing.orders.loadError')}
+          requestId={apiFailure?.requestId} status={apiFailure?.status}
+          onRetry={() => {
+            void refetch();
+          }}
+        />
       ) : rows.length === 0 && !hasFilters ? (
         <EmptyState
           title={t('purchasing.orders.empty.title')}
@@ -251,48 +340,23 @@ export function OrdersTab() {
           onAction={clearFilters}
         />
       ) : (
-        <Card title={t('purchasing.orders.title')}>
-          <div className="purchase-orders__toolbar">
-            <Input
-              id="order-search"
-              label={t('purchasing.orders.filters.search')}
-              placeholder={t('purchasing.orders.filters.searchPlaceholder')}
-              value={searchInput}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-            />
-            <Select
-              id="order-status"
-              label={t('purchasing.orders.filters.status')}
-              options={STATUSES.map((value) => ({ value, label: t(`purchasing.status.${value}`) }))}
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setPage(1);
-              }}
-              placeholder={t('purchasing.orders.filters.allStatuses')}
-            />
-          </div>
-          <DataTable<OrderRow>
-            columns={columns}
-            data={rows}
-            total={total}
-            page={page}
-            pageSize={pageSize}
-            sortColumn={sort}
-            sortDirection={direction}
-            onSortChange={(column, nextDirection) => {
-              // The sortable column keys ARE the service's sort keys.
-              setSort(column as PurchaseOrderSortField);
-              setDirection(nextDirection);
-              setPage(1);
-            }}
-            onPageChange={setPage}
-            emptyMessage={t('purchasing.orders.empty.tableMessage')}
-          />
-        </Card>
+        <DataTable<OrderRow>
+          columns={columns}
+          data={rows}
+          total={total}
+          page={page}
+          pageSize={pageSize}
+          sortColumn={sort}
+          sortDirection={direction}
+          onSortChange={(column, nextDirection) => {
+            // The sortable column keys ARE the service's sort keys.
+            setSort(column as PurchaseOrderSortField);
+            setDirection(nextDirection);
+            setPage(1);
+          }}
+          onPageChange={setPage}
+          emptyMessage={t('purchasing.orders.empty.tableMessage')}
+        />
       )}
 
       <ConfirmDialog

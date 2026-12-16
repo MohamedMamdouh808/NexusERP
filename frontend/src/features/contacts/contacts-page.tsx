@@ -134,6 +134,16 @@ export function ContactsPage() {
       ? (error as Error & { requestId: string; status?: number })
       : undefined;
 
+  const customerCount = contacts.filter((c) => c.isCustomer).length;
+  const supplierCount = contacts.filter((c) => c.isSupplier).length;
+  const hasContactFilters = searchInput.trim() !== '' || role !== 'all' || status !== 'active';
+  function clearContactFilters() {
+    setSearch('');
+    setRole('all');
+    setStatus('active');
+    setPage(1);
+  }
+
   return (
     <section className="contacts-page" aria-label={t('contacts.list.sectionAria')}>
       <PageHeader
@@ -152,6 +162,38 @@ export function ContactsPage() {
           ) : undefined
         }
       />
+      {!isPending && !isError && data !== undefined && (
+        <div className="invoice-metrics">
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('contacts.list.title')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{total}</strong>
+          </div>
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('contacts.list.filters.roleCustomer')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{customerCount}</strong>
+          </div>
+          <div className="invoice-metric-card">
+            <span className="invoice-metric-card__label">{t('contacts.list.filters.roleSupplier')}</span>
+            <strong className="invoice-metric-card__value numeric-cell">{supplierCount}</strong>
+          </div>
+        </div>
+      )}
+      <div className="invoice-status-chips" role="group" aria-label={t('contacts.list.filters.role')}>
+        {roleOptions.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            className={role === opt.value ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
+            aria-pressed={role === opt.value}
+            onClick={() => {
+              setRole(opt.value);
+              setPage(1);
+            }}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
       {/* The filters get their own row: inside the header they compete with the
           title and the action, and the action is the one that must stay
           readable. */}
@@ -175,7 +217,6 @@ export function ContactsPage() {
             setRole(event.target.value);
             setPage(1);
           }}
-          placeholder={t('contacts.list.filters.allRoles')}
         />
         <Select
           id="contact-status"
@@ -186,8 +227,12 @@ export function ContactsPage() {
             setStatus(event.target.value);
             setPage(1);
           }}
-          placeholder={t('contacts.list.filters.allStatuses')}
         />
+        {hasContactFilters && (
+          <Button type="button" variant="secondary" onClick={clearContactFilters}>
+            {t('common.form.clearFilters')}
+          </Button>
+        )}
       </div>
       {isPending ? (
         <Card title={t('contacts.list.title')}>

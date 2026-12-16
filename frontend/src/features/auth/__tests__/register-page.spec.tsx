@@ -45,11 +45,13 @@ function envelopes(): (path: string) => Response {
     },
     organization: { id: 'org-9', name: "new.user@example.com's Organization" },
   };
-  const ORGS = [{
-    id: 'org-9',
-    name: "new.user@example.com's Organization",
-    roles: [{ id: 'role-9', key: 'administrator', name: 'Administrator' }],
-  }];
+  const ORGS = [
+    {
+      id: 'org-9',
+      name: "new.user@example.com's Organization",
+      roles: [{ id: 'role-9', key: 'administrator', name: 'Administrator' }],
+    },
+  ];
   return (path) => {
     if (path.endsWith('/auth/register')) return jsonResponse(REGISTER_OK, { status: 201 });
     if (path.endsWith('/auth/login')) return jsonResponse(LOGIN_OK);
@@ -67,7 +69,10 @@ const VALID = 'Correct-Horse-1';
 
 beforeEach(() => {
   // Recording base stub, so a test can assert nothing was sent at all.
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('', { status: 500 })),
+  );
   document.cookie = 'csrf_token=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
 });
 
@@ -101,7 +106,9 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText('Password', { exact: false }), NO_DIGIT);
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     expect(
-      await screen.findByText('Password must include an uppercase letter, a lowercase letter and a digit.'),
+      await screen.findByText(
+        'Password must include an uppercase letter, a lowercase letter and a digit.',
+      ),
     ).toBeInTheDocument();
 
     await user.clear(screen.getByLabelText('Password', { exact: false }));
@@ -110,7 +117,9 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText('Password', { exact: false }), NO_LOWER);
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     expect(
-      await screen.findByText('Password must include an uppercase letter, a lowercase letter and a digit.'),
+      await screen.findByText(
+        'Password must include an uppercase letter, a lowercase letter and a digit.',
+      ),
     ).toBeInTheDocument();
   });
 
@@ -132,10 +141,7 @@ describe('RegisterPage', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Email' }), 'new.user@example.com');
     await user.type(screen.getByLabelText('Password', { exact: false }), VALID);
-    await user.type(
-      screen.getByRole('textbox', { name: 'Organization name' }),
-      'x'.repeat(101),
-    );
+    await user.type(screen.getByRole('textbox', { name: 'Organization name' }), 'x'.repeat(101));
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     expect(
       await screen.findByText('Organization name must be at most 100 characters.'),
@@ -151,7 +157,10 @@ describe('RegisterPage', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Email' }), 'new.user@example.com');
     await user.type(screen.getByLabelText('Password', { exact: false }), VALID);
-    await user.type(screen.getByRole('textbox', { name: 'Organization name' }), 'Acme Logistics 009');
+    await user.type(
+      screen.getByRole('textbox', { name: 'Organization name' }),
+      'Acme Logistics 009',
+    );
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(0));

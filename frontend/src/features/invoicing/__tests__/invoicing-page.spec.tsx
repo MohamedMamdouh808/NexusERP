@@ -129,15 +129,15 @@ function stubInvoicingApi(): StubLog {
       // A4: the server filters; the page never pages orders in the browser.
       const hasNonVoidInvoice = INVOICE_ROWS[0].orderId;
       return jsonResponse(
-        SHIPPED_ORDERS
-          .filter((order) => order.status === 'SHIPPED' && order.id !== hasNonVoidInvoice)
-          .map((order) => ({
-            orderId: order.id,
-            orderNumber: order.number,
-            customerId: order.customerId,
-            customerName: order.customerName,
-            total: order.total,
-          })),
+        SHIPPED_ORDERS.filter(
+          (order) => order.status === 'SHIPPED' && order.id !== hasNonVoidInvoice,
+        ).map((order) => ({
+          orderId: order.id,
+          orderNumber: order.number,
+          customerId: order.customerId,
+          customerName: order.customerName,
+          total: order.total,
+        })),
       );
     }
     if (url.startsWith('/api/v1/sales-orders')) {
@@ -175,17 +175,17 @@ describe('invoicing page (US5)', () => {
 
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'ISSUED' } });
 
-    await waitFor(() =>
+    await waitFor(() => {
       expect(screen.getByText(/Figures cover this filtered selection/)).toHaveTextContent(
-        'Status: ISSUED',
-      ),
-    );
-    expect(screen.getByText('Outstanding in this selection').parentElement).toHaveTextContent(
-      'USD 1,000.00',
-    );
-    expect(screen.getByText('Overdue in this selection').parentElement).toHaveTextContent(
-      'USD 0.00',
-    );
+        'Status: Issued',
+      );
+      expect(screen.getByText('Outstanding in this selection').parentElement).toHaveTextContent(
+        'USD 1,000.00',
+      );
+      expect(screen.getByText('Overdue in this selection').parentElement).toHaveTextContent(
+        'USD 0.00',
+      );
+    });
   });
 
   it('T065: the create dialog lists only shipped orders without a non-void invoice', async () => {

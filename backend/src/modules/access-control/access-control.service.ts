@@ -25,9 +25,7 @@ export class AccessControlService {
    * caller's ambient transaction when one is open (registration path), or
    * standalone when called directly (backfill path).
    */
-  async grantDefaultRolesAndPermissions(
-    organizationId: string,
-  ): Promise<Map<string, string>> {
+  async grantDefaultRolesAndPermissions(organizationId: string): Promise<Map<string, string>> {
     const client: TransactionClient = this.transaction.getClient();
     const { ROLE_TEMPLATES } = await import('@nexuserp/shared');
 
@@ -93,9 +91,7 @@ export class AccessControlService {
    */
   async syncAdministratorRolePermissions(): Promise<void> {
     const { ROLE_TEMPLATES } = await import('@nexuserp/shared');
-    const administratorTemplate = ROLE_TEMPLATES.find(
-      (t) => t.key === 'administrator',
-    );
+    const administratorTemplate = ROLE_TEMPLATES.find((t) => t.key === 'administrator');
     if (!administratorTemplate) return;
 
     const orgs = await this.prisma.organization.findMany({
@@ -134,15 +130,12 @@ export class AccessControlService {
    * permissions granted through its roles (FR-003).
    */
   async getEffectivePermissions(
-  membershipId: string,
-  identity?: { membershipId?: string; permissions?: readonly string[] },
-): Promise<string[]> {
-  if (
-    identity?.membershipId === membershipId &&
-    Array.isArray(identity.permissions)
-  ) {
-    return [...identity.permissions];
-  }
+    membershipId: string,
+    identity?: { membershipId?: string; permissions?: readonly string[] },
+  ): Promise<string[]> {
+    if (identity?.membershipId === membershipId && Array.isArray(identity.permissions)) {
+      return [...identity.permissions];
+    }
     const permissions = await this.prisma.permission.findMany({
       where: {
         rolePermissions: {

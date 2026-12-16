@@ -536,6 +536,140 @@ export class ContactsService {
   }
 
   /**
+   * Bulk archives up to 100 contacts in a single transaction (no per-item transaction loop).
+   */
+  async bulkArchive(organizationId: string, userId: string, rawIds: readonly string[]) {
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uniqueIds = [...new Set(rawIds)].slice(0, 100);
+    const validIds: string[] = [];
+    const succeeded: string[] = [];
+    const failed: { id: string; reason: string }[] = [];
+
+    for (const id of uniqueIds) {
+      if (uuidRe.test(id)) validIds.push(id);
+      else failed.push({ id, reason: 'Contact not found.' });
+    }
+    if (validIds.length === 0) return { succeeded, failed };
+
+    return this.transaction.runInTransaction(async (tx) => {
+      const contacts = await tx.contact.findMany({
+        where: { organizationId, id: { in: validIds } },
+      });
+      const byId = new Map(contacts.map((c) => [c.id, c]));
+
+      const activeCandidates: typeof contacts = [];
+      for (const id of validIds) {
+        const contact = byId.get(id);
+        if (!contact) {
+          failed.push({ id, reason: 'Contact not found.' });
+        } else if (contact.isArchived) {
+          succeeded.push(id);
+        } else {
+          activeCandidates.push(contact);
+        }
+      }
+
+      if (activeCandidates.length === 0) return { succeeded, failed };
+
+      const usages = await Promise.all(
+        activeCandidates.map((contact) => this.usageHook.isInUse(organizationId, contact.id)),
+      );
+      const eligible: typeof contacts = [];
+      for (const [i, contact] of activeCandidates.entries()) {
+        const usage = usages[i];
+        if (usage?.inUse) {
+          failed.push({
+            id: contact.id,
+            reason: usage.reason || 'Cannot archive contact because active documents reference it.',
+          });
+        } else {
+          eligible.push(contact);
+        }
+      }
+
+      if (eligible.length > 0) {
+        const eligibleIds = eligible.map((c) => c.id);
+        await tx.contact.updateMany({
+          where: { organizationId, id: { in: eligibleIds }, isArchived: false },
+          data: { isArchived: true, version: { increment: 1 } },
+        });
+        await tx.auditLog.createMany({
+          data: eligible.map((contact) => ({
+            organizationId,
+            userId,
+            action: AUDIT_ACTIONS.contactsArchived,
+            recordType: 'contact',
+            recordId: contact.id,
+            before: { isArchived: false, version: contact.version } as Prisma.InputJsonValue,
+            after: { isArchived: true, version: contact.version + 1 } as Prisma.InputJsonValue,
+          })),
+        });
+        succeeded.push(...eligibleIds);
+      }
+
+      return { succeeded, failed };
+    });
+  }
+
+  /**
+   * Bulk restores up to 100 contacts in a single transaction (no per-item transaction loop).
+   */
+  async bulkRestore(organizationId: string, userId: string, rawIds: readonly string[]) {
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uniqueIds = [...new Set(rawIds)].slice(0, 100);
+    const validIds: string[] = [];
+    const succeeded: string[] = [];
+    const failed: { id: string; reason: string }[] = [];
+
+    for (const id of uniqueIds) {
+      if (uuidRe.test(id)) validIds.push(id);
+      else failed.push({ id, reason: 'Contact not found.' });
+    }
+    if (validIds.length === 0) return { succeeded, failed };
+
+    return this.transaction.runInTransaction(async (tx) => {
+      const contacts = await tx.contact.findMany({
+        where: { organizationId, id: { in: validIds } },
+      });
+      const byId = new Map(contacts.map((c) => [c.id, c]));
+
+      const eligible: typeof contacts = [];
+      for (const id of validIds) {
+        const contact = byId.get(id);
+        if (!contact) {
+          failed.push({ id, reason: 'Contact not found.' });
+        } else if (!contact.isArchived) {
+          succeeded.push(id);
+        } else {
+          eligible.push(contact);
+        }
+      }
+
+      if (eligible.length > 0) {
+        const eligibleIds = eligible.map((c) => c.id);
+        await tx.contact.updateMany({
+          where: { organizationId, id: { in: eligibleIds }, isArchived: true },
+          data: { isArchived: false, version: { increment: 1 } },
+        });
+        await tx.auditLog.createMany({
+          data: eligible.map((contact) => ({
+            organizationId,
+            userId,
+            action: AUDIT_ACTIONS.contactsRestored,
+            recordType: 'contact',
+            recordId: contact.id,
+            before: { isArchived: true, version: contact.version } as Prisma.InputJsonValue,
+            after: { isArchived: false, version: contact.version + 1 } as Prisma.InputJsonValue,
+          })),
+        });
+        succeeded.push(...eligibleIds);
+      }
+
+      return { succeeded, failed };
+    });
+  }
+
+  /**
    * The names of the given contacts.
    *
    * Another module needs the name of a contact to show it next to one of its

@@ -47,7 +47,8 @@ interface FormErrors {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** The password rule, restated verbatim from the service's schema. */
-export const PASSWORD_RULE = 'At least 12 characters, with an uppercase letter, a lowercase letter and a digit.';
+export const PASSWORD_RULE =
+  'At least 12 characters, with an uppercase letter, a lowercase letter and a digit.';
 
 /** The client-side mirror of the registration schema (fail fast, same rules). */
 /** Graded strength of a candidate password against the server's rule. */
@@ -58,22 +59,29 @@ export function passwordStrength(password: string): 0 | 1 | 2 | 3 {
   return 3;
 }
 
-export function validateRegistration(
-  form: FormState,
-  t: (key: string) => string,
-): FormErrors {
-  const errors: { email?: string; password?: string; organizationName?: string; currencyCode?: string } = {};
+export function validateRegistration(form: FormState, t: (key: string) => string): FormErrors {
+  const errors: {
+    email?: string;
+    password?: string;
+    organizationName?: string;
+    currencyCode?: string;
+  } = {};
   if (form.email.trim().length === 0) errors.email = t('auth.login.emailRequired');
   else if (!EMAIL_PATTERN.test(form.email.trim())) errors.email = t('auth.login.emailInvalid');
   if (form.password.length < 12) {
     errors.password = t('auth.register.passwordMinLength');
-  } else if (!/[A-Z]/.test(form.password) || !/[a-z]/.test(form.password) || !/\d/.test(form.password)) {
+  } else if (
+    !/[A-Z]/.test(form.password) ||
+    !/[a-z]/.test(form.password) ||
+    !/\d/.test(form.password)
+  ) {
     errors.password = t('auth.register.passwordRuleError');
   }
   const name = form.organizationName.trim();
   if (name !== '') {
     if (name.length < 1) errors.organizationName = t('auth.register.organizationNameTooShort');
-    else if (name.length > 100) errors.organizationName = t('auth.register.organizationNameTooLong');
+    else if (name.length > 100)
+      errors.organizationName = t('auth.register.organizationNameTooLong');
   }
   if (!SUPPORTED_CURRENCIES.some((code) => code === form.currencyCode)) {
     errors.currencyCode = t('auth.register.currencyInvalid');
@@ -91,7 +99,12 @@ export function RegisterPage() {
   const location = useLocation();
   const session = useSession();
   const { t } = useTranslation();
-  const [form, setForm] = useState<FormState>({ email: '', password: '', organizationName: '', currencyCode: DEFAULT_CURRENCY });
+  const [form, setForm] = useState<FormState>({
+    email: '',
+    password: '',
+    organizationName: '',
+    currencyCode: DEFAULT_CURRENCY,
+  });
   const [touched, setTouched] = useState<Partial<Record<keyof FormState, boolean>>>({});
   const [errors, setErrors] = useState<FormErrors>({});
   const [pending, setPending] = useState(false);
@@ -131,7 +144,12 @@ export function RegisterPage() {
 
     setPending(true);
     setFailure(null);
-    const outcome = await registerAndSignIn(form.email.trim(), form.password, form.organizationName.trim(), form.currencyCode);
+    const outcome = await registerAndSignIn(
+      form.email.trim(),
+      form.password,
+      form.organizationName.trim(),
+      form.currencyCode,
+    );
     setPending(false);
 
     if (outcome.ok) {
@@ -155,7 +173,12 @@ export function RegisterPage() {
     <div className="auth-screen">
       <div className="auth-screen__inner">
         <div className="auth-screen__brand">
-          <svg className="top-bar__logomark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <svg
+            className="top-bar__logomark"
+            viewBox="0 0 32 32"
+            aria-hidden="true"
+            focusable="false"
+          >
             <rect x="1" y="1" width="30" height="30" rx="8" fill="var(--color-primary)" />
             <rect x="7" y="7" width="8" height="8" rx="2" fill="var(--color-on-primary)" />
             <rect x="17" y="7" width="8" height="8" rx="2" fill="var(--color-secondary)" />
@@ -166,9 +189,7 @@ export function RegisterPage() {
         </div>
         <div className="card auth-screen__card">
           <h1 className="auth-screen__title">{t('auth.register.title')}</h1>
-          <p className="auth-screen__lede">
-            {t('auth.register.lede')}
-          </p>
+          <p className="auth-screen__lede">{t('auth.register.lede')}</p>
           <form onSubmit={onSubmit} noValidate={true}>
             <div className="auth-screen__fields">
               <Input

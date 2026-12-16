@@ -19,14 +19,8 @@ export function KebabMenu({ label, entries }: KebabMenuProps) {
     <DropdownMenu
       label={label}
       trigger={
-        <span
-          className="kebab-trigger"
-          aria-label={label}
-          role="button"
-          tabIndex={0}
-        >
-          <span className="sr-only">{label}</span>
-          <span>…</span>
+        <span className="kebab-trigger" aria-hidden="true">
+          …
         </span>
       }
       entries={entries}

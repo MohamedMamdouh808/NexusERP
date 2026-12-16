@@ -42,7 +42,7 @@ Verify: `GET http://localhost:5173/api/v1/health` → `{"status":"ok", ...}`.
 ```powershell
 cd D:\web-projects\NexusERP
 # Backend integration tests (Jest + Supertest, real PostgreSQL, isolated schema only)
-$env:DATABASE_URL = "postgresql://postgres.ymnafwpxuvaptfswwskq:NEXUS_ERP12@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?schema=nexuserp_test&connection_limit=5"
+$env:DATABASE_URL = "postgresql://nexuserp:nexuserp_dev_password@127.0.0.1:5432/nexuserp?schema=nexuserp_test&connection_limit=5"
 npm run test:integration --workspace @nexuserp/api -- --testPathPattern="invoicing" --verbose
 # Frontend tests (Vitest + RTL)
 cd frontend && npm run test

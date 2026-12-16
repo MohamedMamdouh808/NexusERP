@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import * as inventoryClient from '../../services/inventory-client';
 import type {
@@ -50,7 +50,7 @@ export function useWarehouses() {
 }
 
 /** One page of balances, in whichever of the three selections the params name. */
-export function useStockBalances(params: ListStockBalancesParams) {
+export function useStockBalances(params: ListStockBalancesParams, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['inventory', 'stockBalances', params],
     queryFn: async ({ signal }) => {
@@ -58,6 +58,8 @@ export function useStockBalances(params: ListStockBalancesParams) {
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
+    enabled: options?.enabled,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -93,6 +95,7 @@ export function useMovements(params: ListStockMovementsParams) {
       if (!result.ok) throw toError(result.failure);
       return result.data;
     },
+    placeholderData: keepPreviousData,
   });
 }
 

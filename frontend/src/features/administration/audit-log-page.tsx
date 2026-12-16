@@ -24,25 +24,53 @@ function recordLink(entry: AuditEntry): string | null {
   if (entry.recordType === 'Adjustment') return '/inventory';
   return null;
 }
+function humanizeToken(raw: string): string {
+  if (!raw) return '—';
+  const cleaned = raw.replaceAll('.', ' ').replaceAll('_', ' ').trim();
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function formatRecordRef(recordNumber: string): string {
+  return UUID_RE.test(recordNumber) ? `#${recordNumber.slice(0, 8)}` : recordNumber;
+}
+
 export function AuditLogPage() {
   const { t } = useTranslation();
   const [startDate, setStartDate] = useState(''); const [endDate, setEndDate] = useState(''); const [userId, setUserId] = useState(''); const [action, setAction] = useState(''); const [recordType, setRecordType] = useState(''); const [searchInput, setSearch] = useState(''); const search = useDebouncedValue(searchInput); const [page, setPage] = useState(1); const [selectedId, setSelectedId] = useState('');
   const query = useAudit({ startDate: startDate || undefined, endDate: endDate || undefined, userId: userId || undefined, action: action || undefined, recordType: recordType || undefined, search: search || undefined, page, pageSize: 20 });
   const users = useAllUsers(); const filterOptions = useAudit({ page: 1, pageSize: 100 }); const details = useAuditEntry(selectedId);
   const invalidRange = Boolean(startDate && endDate && endDate < startDate);
-  const actions = [...new Map((filterOptions.data?.items ?? []).map((entry) => [entry.action, entry.actionLabel])).entries()].map(([value, label]) => ({ value, label }));
-  const types = [...new Set((filterOptions.data?.items ?? []).map((entry) => entry.recordType))].map((value) => ({ value, label: value }));
+  const actions = [...new Map((filterOptions.data?.items ?? []).map((entry) => [entry.action, humanizeToken(entry.actionLabel)])).entries()].map(([value, label]) => ({ value, label }));
+  const types = [...new Set((filterOptions.data?.items ?? []).map((entry) => entry.recordType))].map((value) => ({ value, label: humanizeToken(value) }));
   const columns: Column<AuditEntry>[] = [
     { key: 'time', header: t('administration.audit.columns.time'), render: (entry) => formatDateTime(entry.time) },
-    { key: 'userName', header: t('administration.audit.columns.user') }, { key: 'actionLabel', header: t('administration.audit.columns.action') },
-    { key: 'recordNumber', header: t('administration.audit.columns.record'), render: (entry) => { const href = recordLink(entry); const label = `${entry.recordType}: ${entry.recordNumber}`; return href ? <Link to={href}>{label}</Link> : label; } },
-    { key: 'summary', header: t('administration.audit.columns.summary') },
-    { key: 'details', header: t('administration.audit.columns.details'), render: (entry) => <Button onClick={() => setSelectedId(entry.id)}>{t('administration.audit.viewDetails')}</Button> },
+    { key: 'userName', header: t('administration.audit.columns.user') },
+    { key: 'actionLabel', header: t('administration.audit.columns.action'), render: (entry) => humanizeToken(entry.actionLabel) },
+    {
+      key: 'recordNumber',
+      header: t('administration.audit.columns.record'),
+      render: (entry) => {
+        const href = recordLink(entry);
+        const typeLabel = humanizeToken(entry.recordType);
+        const shortRef = formatRecordRef(entry.recordNumber);
+        const label = `${typeLabel}: ${shortRef}`;
+        return href ? (
+          <Link to={href} title={`${typeLabel}: ${entry.recordNumber}`}>
+            {label}
+          </Link>
+        ) : (
+          <span title={`${typeLabel}: ${entry.recordNumber}`}>{label}</span>
+        );
+      },
+    },
+    { key: 'details', header: t('administration.audit.columns.details'), render: (entry) => <Button variant="secondary" onClick={() => setSelectedId(entry.id)}>{t('administration.audit.viewDetails')}</Button> },
   ];
   const filtersActive = Boolean(startDate || endDate || userId || action || recordType || search);
   function clearFilters() { setStartDate(''); setEndDate(''); setUserId(''); setAction(''); setRecordType(''); setSearch(''); setPage(1); }
   return <section className="audit-page" aria-label={t('administration.audit.sectionAria')}><PageHeader title={t('administration.audit.title')} description={t('administration.audit.description')}/>
-    <Card title={t('administration.audit.cardTitle')} description={t('administration.audit.cardDescription')}><div className="admin-toolbar audit-toolbar"><Input id="audit-start" label={t('administration.audit.from')} type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); setPage(1); }}/><Input id="audit-end" label={t('administration.audit.to')} type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); setPage(1); }}/><Select id="audit-user" label={t('administration.audit.user')} value={userId} onChange={(e) => { setUserId(e.target.value); setPage(1); }} options={(users.data?.items ?? []).map((user) => ({ value:user.id,label:user.name }))} placeholder={t('administration.audit.allUsers')}/><Select id="audit-action" label={t('administration.audit.action')} value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }} options={actions} placeholder={t('administration.audit.allActions')}/><Select id="audit-record-type" label={t('administration.audit.recordType')} value={recordType} onChange={(e) => { setRecordType(e.target.value); setPage(1); }} options={types} placeholder={t('administration.audit.allRecordTypes')}/><Input id="audit-search" label={t('administration.audit.searchRecordNumber')} value={searchInput} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder={t('administration.audit.searchPlaceholder')}/></div>
+    <Card description={t('administration.audit.cardDescription')}><div className="admin-toolbar audit-toolbar"><Input id="audit-start" label={t('administration.audit.from')} type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); setPage(1); }}/><Input id="audit-end" label={t('administration.audit.to')} type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); setPage(1); }}/><Select id="audit-user" label={t('administration.audit.user')} value={userId} onChange={(e) => { setUserId(e.target.value); setPage(1); }} options={(users.data?.items ?? []).map((user) => ({ value:user.id,label:user.name }))} placeholder={t('administration.audit.allUsers')}/><Select id="audit-action" label={t('administration.audit.action')} value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }} options={actions} placeholder={t('administration.audit.allActions')}/><Select id="audit-record-type" label={t('administration.audit.recordType')} value={recordType} onChange={(e) => { setRecordType(e.target.value); setPage(1); }} options={types} placeholder={t('administration.audit.allRecordTypes')}/><Input id="audit-search" label={t('administration.audit.searchRecordNumber')} value={searchInput} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder={t('administration.audit.searchPlaceholder')}/>{filtersActive && <Button type="button" variant="secondary" onClick={clearFilters}>{t('common.form.clearFilters')}</Button>}</div>
       {invalidRange && <p className="form-error" role="alert">{t('administration.audit.endOnOrAfterStart')}</p>}
       {invalidRange ? null : query.isError ? <ErrorState message={t('administration.audit.loadError')} onRetry={() => void query.refetch()}/> : query.data?.total === 0 ? <EmptyState title={filtersActive ? t('administration.audit.emptyFilteredTitle') : t('administration.audit.emptyTitle')} description={filtersActive ? t('administration.audit.emptyFilteredDescription') : t('administration.audit.emptyDescription')} actionLabel={filtersActive ? t('common.form.clearFilters') : undefined} onAction={filtersActive ? clearFilters : undefined}/> : <DataTable<AuditEntry> columns={columns} data={query.data?.items ?? []} total={query.data?.total ?? 0} page={page} pageSize={20} loading={query.isPending} onPageChange={setPage}/>}
     </Card>

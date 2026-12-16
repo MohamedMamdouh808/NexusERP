@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Headers,
   HttpCode,
   HttpStatus,
@@ -58,7 +59,55 @@ export class ProductsController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body(new ZodValidationPipe(importProductsSchema)) rows: ImportProductsDto,
   ) {
-    return this.service.importMany(requireOrganizationId(), requireUserId(), idempotencyKey ?? '', rows);
+    return this.service.importMany(
+      requireOrganizationId(),
+      requireUserId(),
+      idempotencyKey ?? '',
+      rows,
+    );
+  }
+
+  /** Bulk archive selected products in one batched transaction. No cross-tenant. */
+  @Post('bulk-archive')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('products.write')
+  async bulkArchive(@Body() body: { ids?: string[] }) {
+    const ids = Array.isArray(body?.ids)
+      ? body.ids.filter((id): id is string => typeof id === 'string').slice(0, 100)
+      : [];
+    return this.service.bulkArchive(requireOrganizationId(), requireUserId(), ids);
+  }
+
+  /** Bulk restore selected products in one batched transaction. */
+  @Post('bulk-restore')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('products.write')
+  async bulkRestore(@Body() body: { ids?: string[] }) {
+    const ids = Array.isArray(body?.ids)
+      ? body.ids.filter((id): id is string => typeof id === 'string').slice(0, 100)
+      : [];
+    return this.service.bulkRestore(requireOrganizationId(), requireUserId(), ids);
+  }
+
+  @Get('by-code/:code')
+  @RequirePermission('products.read')
+  @ApiOperation({ summary: 'Look up a product by exact barcode or SKU' })
+  @ApiParam({ name: 'code', description: 'Scanned barcode or SKU' })
+  @ApiResponse({ status: 200, description: 'The matching product', type: ProductResponseDto })
+  @ApiResponse({ status: 403, description: 'Forbidden (requires products.read)' })
+  @ApiResponse({ status: 404, description: 'Product not found or cross-tenant' })
+  async findByCode(@Param('code') code: string) {
+    return this.service.findByCode(requireOrganizationId(), code);
+  }
+
+  @Post('generate-barcode')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('products.write')
+  @ApiOperation({ summary: 'Generate the next unique internal GS1 EAN-13 barcode for this organization' })
+  @ApiResponse({ status: 200, description: 'Generated barcode and format' })
+  @ApiResponse({ status: 403, description: 'Forbidden (requires products.write)' })
+  async generateBarcode() {
+    return this.service.generateBarcode(requireOrganizationId());
   }
 
   @Get(':id')
@@ -137,8 +186,9 @@ export class ProductCategoriesController {
   constructor(private readonly service: ProductsService) {}
 
   @Get()
+  @Header('Cache-Control', 'private, max-age=60')
   @RequirePermission('products.read')
-  @ApiOperation({ summary: 'List the organization\'s product categories' })
+  @ApiOperation({ summary: "List the organization's product categories" })
   async list() {
     return this.service.listCategories(requireOrganizationId());
   }
@@ -162,8 +212,9 @@ export class UnitsOfMeasureController {
   constructor(private readonly service: ProductsService) {}
 
   @Get()
+  @Header('Cache-Control', 'private, max-age=60')
   @RequirePermission('products.read')
-  @ApiOperation({ summary: 'List the organization\'s units of measure' })
+  @ApiOperation({ summary: "List the organization's units of measure" })
   async list() {
     return this.service.listUnits(requireOrganizationId());
   }

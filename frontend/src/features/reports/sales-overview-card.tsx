@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
+  Area,
   CartesianGrid,
+  ComposedChart,
   Line,
-  LineChart,
   Tooltip,
   XAxis,
   YAxis,
@@ -25,9 +26,6 @@ type Segment = 'sales' | 'orders' | 'invoices';
 
 const SEGMENTS: readonly Segment[] = ['sales', 'orders', 'invoices'];
 
-/** At most this many buckets the chart keeps: the axes read better with few. */
-const MAX_CHART_TICKS = 6;
-
 /** Shape of the over-time responses the chart reads. */
 interface OverTimeLike {
   readonly label: string;
@@ -47,18 +45,6 @@ function formatCompactValue(value: string, language: string): string {
   const number = Number(value);
   if (Number.isNaN(number)) return value;
   return new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(number);
-}
-
-/** The series the chart draws: evenly spread when there are too many buckets.
- *  The final bucket is always kept when data is spread, so the most recent
- *  point is never dropped off the axis. */
-function seriesTicks(buckets: readonly OverTimeLike[], max: number): readonly OverTimeLike[] {
-  if (buckets.length <= max) return buckets;
-  const step = Math.ceil(buckets.length / max);
-  const picked = buckets.filter((_, index) => index % step === 0).slice(0, max);
-  const last = buckets[buckets.length - 1];
-  if (last !== undefined && !picked.includes(last)) picked.push(last);
-  return picked.length > 0 ? picked : buckets.slice(-max);
 }
 
 function allZero(buckets: readonly OverTimeLike[]): boolean {
@@ -95,14 +81,9 @@ export function SalesOverviewCard({ range }: { readonly range: DateRange }) {
   });
 
   const buckets = query.data?.buckets ?? [];
-  const series = seriesTicks(buckets, MAX_CHART_TICKS);
-  // The emptiness test runs on the full series, not on the tick subset: the
-  // spread of buckets (6 of ~24) can land on zeros while real data lives in
-  // the buckets the chart shows, and then the card claims there is no data
-  // even though it is drawing zeros for the span the user sees.
   const empty = buckets.length === 0 || allZero(buckets);
-  const trend = movingAverages(series.map((bucket) => bucket.value));
-  const chartRows = series.map((bucket, index) => ({
+  const trend = movingAverages(buckets.map((bucket) => bucket.value));
+  const chartRows = buckets.map((bucket, index) => ({
     label: formatBucketLabel(String(bucket.label), language),
     // Recharts v3 computes its Y domain from these values; strings collapse
     // the axis to zero height, so pass numbers.
@@ -110,21 +91,23 @@ export function SalesOverviewCard({ range }: { readonly range: DateRange }) {
     trend: trend[index],
   }));
 
-  // Recharts v3's LineChart gets an explicit size: the canvas is measured on
-  // mount, but a zero-width measurement can stick in some layouts, so a
-  // fallback width is used until the observer reports a real size.
+  const canvasRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
-    const canvas = document.querySelector('.chart-frame__canvas');
+    const canvas = canvasRef.current;
     if (!canvas) return;
-    const update = () => setWidth(Math.round(canvas.getBoundingClientRect().width));
+    const update = () => {
+      const next = Math.round(canvas.getBoundingClientRect().width);
+      if (next > 0) setWidth(next);
+    };
     update();
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(update);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, []);
+  }, [query.isSuccess, segment]);
 
-  const chartWidth = width > 0 ? width : 700;
+  const chartWidth = width > 0 ? width : 640;
 
   const segmentSwitch = (
     <SalesOverviewSegments segment={segment} setSegment={setSegment} />
@@ -151,7 +134,7 @@ export function SalesOverviewCard({ range }: { readonly range: DateRange }) {
       actions={segmentSwitch}
       definition={t('reports.page.salesOverviewDefinition')}
       summary={t('reports.page.salesOverviewSummary', { segment: t(`reports.page.segments.${segment}`) })}
-      table={series.map((bucket) => ({
+      table={buckets.map((bucket) => ({
         label: formatBucketLabel(String(bucket.label), language),
         value: formatMoneyLocalized(String(bucket.value), currency, 2),
       }))}
@@ -161,20 +144,80 @@ export function SalesOverviewCard({ range }: { readonly range: DateRange }) {
       focusValues={chartRows.map((row) => ({ label: row.label, value: formatMoneyLocalized(String(row.value), currency, 2) }))}
       focusValuesLabel={t('reports.page.focusValuesLabel')}
     >
-      {/*
-       * Recharts v3 measures its container with a ResizeObserver that can
-       * observe a 0-width container in this layout and never fire again, so
-       * the chart size is also read from the canvas itself; LineChart takes
-       * numeric width/height props.
-       */}
-      <LineChart key={segment} width={chartWidth} height={220} data={chartRows}>
-          <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="label" />
-          <YAxis width={56} tickFormatter={(value) => formatCompactValue(String(value), language)} />
-          <Tooltip />
-          <Line type="monotone" dataKey="value" name={t(`reports.page.segments.${segment}`)} stroke="var(--color-chart-1)" />
-          <Line type="monotone" dataKey="trend" name={t('reports.page.salesOverviewTrend')} stroke="var(--color-chart-5)" strokeDasharray="4 4" dot={false} />
-        </LineChart>
+      <div className="dashboard-chart-box">
+        <div className="reports-overview__legend">
+          <span>
+            <span className="reports-legend-chip reports-legend-chip--current" aria-hidden="true" />
+            {t(`reports.page.segments.${segment}`)}
+          </span>
+          <span>
+            <span className="reports-legend-chip reports-legend-chip--previous" aria-hidden="true" />
+            {t('reports.page.salesOverviewTrend')}
+          </span>
+        </div>
+        <div className="dashboard-chart-box__canvas" ref={canvasRef}>
+          <ComposedChart
+            key={segment}
+            width={chartWidth}
+            height={230}
+            data={chartRows}
+            margin={{ top: 10, right: 16, left: 4, bottom: 4 }}
+          >
+            <defs>
+              <linearGradient id="reportsSalesAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--color-chart-1)" stopOpacity={0.24} />
+                <stop offset="100%" stopColor="var(--color-chart-1)" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--color-border)" />
+            <XAxis
+              dataKey="label"
+              minTickGap={24}
+              axisLine={false}
+              tickLine={false}
+              stroke="var(--color-muted-foreground)"
+              fontSize={12}
+            />
+            <YAxis
+              width={54}
+              axisLine={false}
+              tickLine={false}
+              stroke="var(--color-muted-foreground)"
+              fontSize={12}
+              tickFormatter={(value) => formatCompactValue(String(value), language)}
+            />
+            <Tooltip
+              contentStyle={{
+                backgroundColor: 'var(--color-card)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 'var(--radius-md)',
+                boxShadow: 'var(--shadow-sm)',
+                color: 'var(--color-foreground)',
+                fontSize: '0.8125rem',
+              }}
+            />
+            <Area
+              type="monotone"
+              dataKey="value"
+              name={t(`reports.page.segments.${segment}`)}
+              stroke="var(--color-chart-1)"
+              strokeWidth={2.5}
+              fill="url(#reportsSalesAreaGrad)"
+              dot={{ r: 3, fill: 'var(--color-chart-1)', strokeWidth: 0 }}
+              activeDot={{ r: 5, fill: 'var(--color-chart-1)', stroke: 'var(--color-card)', strokeWidth: 2 }}
+            />
+            <Line
+              type="monotone"
+              dataKey="trend"
+              name={t('reports.page.salesOverviewTrend')}
+              stroke="var(--color-chart-5)"
+              strokeWidth={1.75}
+              strokeDasharray="4 4"
+              dot={false}
+            />
+          </ComposedChart>
+        </div>
+      </div>
     </ChartFrame>
   );
 }

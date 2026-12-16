@@ -10,10 +10,17 @@ const SEPARATOR = ',';
 const QUOTE = '"';
 
 function csvField(value: string): string {
-  if (value.includes(SEPARATOR) || value.includes(QUOTE) || value.includes('\n') || value.includes('\r')) {
-    return `${QUOTE}${value.replaceAll(QUOTE, QUOTE + QUOTE)}${QUOTE}`;
+  // Neutralize CSV formula injection; cells that would execute in a spreadsheet are prefixed with a single quote.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  if (
+    safe.includes(SEPARATOR) ||
+    safe.includes(QUOTE) ||
+    safe.includes('\n') ||
+    safe.includes('\r')
+  ) {
+    return `${QUOTE}${safe.replaceAll(QUOTE, QUOTE + QUOTE)}${QUOTE}`;
   }
-  return value;
+  return safe;
 }
 
 export function csvLines(headers: readonly string[], rows: readonly (readonly string[])[]): string {

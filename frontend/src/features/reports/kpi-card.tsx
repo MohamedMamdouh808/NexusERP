@@ -75,8 +75,8 @@ export function KpiCard({ title, description, data, loading, error, onRetry }: K
   return (
     <Card className="reports-kpi" title={title} description={description}>
       <p className="reports-kpi__value" role="status">
+        {code !== '' && <span className="reports-kpi__currency">{code} </span>}
         {text}
-        {code !== '' && <span className="reports-kpi__currency"> {code}</span>}
       </p>
       {hasChange && (
         <p className="reports-kpi__change">

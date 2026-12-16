@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { INVOICING_PERMISSIONS, PAYMENT_PERMISSIONS } from '@nexuserp/shared';
 import { PageHeader } from '../../components/shell/page-header';
+import { QuickScanModal } from '../../components/codes';
 import {
   Badge,
   Button,
@@ -20,6 +21,7 @@ import {
 } from '../../components/ui';
 import type { Column, TabDefinition } from '../../components/ui';
 import { formatMoneyLocalized, useOrganizationCurrency } from '../../lib/i18n-format';
+import { centsToString, toCents } from '../../lib/quantity';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { hasPermission, useSession } from '../../services/auth-session';
 import type {
@@ -54,6 +56,7 @@ export function InvoicingPage() {
   const canRecordPayment =
     hasPermission(session, PAYMENT_PERMISSIONS.record) &&
     hasPermission(session, INVOICING_PERMISSIONS.read);
+  const canReversePayment = hasPermission(session, PAYMENT_PERMISSIONS.reverse);
   const tabs: readonly TabDefinition[] = [
     { key: 'invoices', label: t('invoicing.page.tabs.invoices'), path: '/invoicing' },
     { key: 'payments', label: t('invoicing.page.tabs.payments'), path: '/invoicing/payments' },
@@ -71,6 +74,7 @@ export function InvoicingPage() {
   const [invoiceDirection, setInvoiceDirection] = useState<'asc' | 'desc'>('desc');
   const [createOpen, setCreateOpen] = useState(false);
   const [createError, setCreateError] = useState('');
+  const [scanOpen, setScanOpen] = useState(false);
   const [payStatus, setPayStatus] = useState<'active' | 'reversed' | ''>('');
   const [payMethod, setPayMethod] = useState<PaymentMethod | ''>('');
   const [startDate, setStartDate] = useState('');
@@ -79,26 +83,32 @@ export function InvoicingPage() {
   const [paymentSort, setPaymentSort] = useState<PaymentSortField>('paymentDate');
   const [paymentDirection, setPaymentDirection] = useState<'asc' | 'desc'>('desc');
 
-  const invoiceQuery = useInvoices({
-    search,
-    status: status === '' ? undefined : status,
-    overdue,
-    page: invoicePage,
-    pageSize: PAGE_SIZE,
-    sortBy: invoiceSort,
-    sortOrder: invoiceDirection,
-  });
-  const paymentQuery = usePayments({
-    search,
-    status: payStatus === '' ? undefined : payStatus,
-    method: payMethod === '' ? undefined : payMethod,
-    dateFrom: startDate || undefined,
-    dateTo: endDate || undefined,
-    page: paymentPage,
-    pageSize: PAGE_SIZE,
-    sortBy: paymentSort,
-    sortOrder: paymentDirection,
-  });
+  const invoiceQuery = useInvoices(
+    {
+      search,
+      status: status === '' ? undefined : status,
+      overdue,
+      page: invoicePage,
+      pageSize: PAGE_SIZE,
+      sortBy: invoiceSort,
+      sortOrder: invoiceDirection,
+    },
+    { enabled: active === 'invoices' },
+  );
+  const paymentQuery = usePayments(
+    {
+      search,
+      status: payStatus === '' ? undefined : payStatus,
+      method: payMethod === '' ? undefined : payMethod,
+      dateFrom: startDate || undefined,
+      dateTo: endDate || undefined,
+      page: paymentPage,
+      pageSize: PAGE_SIZE,
+      sortBy: paymentSort,
+      sortOrder: paymentDirection,
+    },
+    { enabled: active === 'payments' },
+  );
   const invoiceViewState = { search, status, overdue } as const;
   const paymentViewState = { search, payStatus, payMethod, startDate, endDate } as const;
   const restoreInvoiceView = (view: typeof invoiceViewState) => {
@@ -116,7 +126,8 @@ export function InvoicingPage() {
     setEndDate(view.endDate);
     setPaymentPage(1);
   };
-  const invoiceStatusLabel = (value: string) => (value === '' ? '' : t(`invoicing.status.${value}`));
+  const invoiceStatusLabel = (value: string) =>
+    value === '' ? '' : t(`invoicing.status.${value}`);
   const payStatusLabel = (value: string) =>
     value === ''
       ? ''
@@ -149,7 +160,7 @@ export function InvoicingPage() {
     ]
       .filter(Boolean)
       .join(' · ') || t('invoicing.savedView.savedView');
-  const orders = useInvoicableOrders();
+  const orders = useInvoicableOrders({ enabled: active === 'invoices' && canWriteInvoices });
   const create = useCreateInvoice();
 
   function selectTab(tab: string) {
@@ -164,7 +175,10 @@ export function InvoicingPage() {
 
   function startRecordPayment(customerId?: string, invoiceId?: string) {
     if (!canRecordPayment) return;
-    const query = customerId === undefined ? '' : `?customer=${customerId}${invoiceId === undefined ? '' : `&invoice=${invoiceId}`}`;
+    const query =
+      customerId === undefined
+        ? ''
+        : `?customer=${customerId}${invoiceId === undefined ? '' : `&invoice=${invoiceId}`}`;
     navigate(`/invoicing/payments/new${query}`);
   }
 
@@ -322,6 +336,33 @@ export function InvoicingPage() {
         </>
       ),
     },
+    {
+      key: 'actions',
+      header: t('invoicing.invoices.paymentsSection.columns.actions'),
+      render: (row) => (
+        <KebabMenu
+          label={t('invoicing.invoices.paymentsSection.actionsFor', { number: row.number })}
+          entries={[
+            {
+              kind: 'item',
+              id: 'view',
+              label: t('invoicing.invoices.paymentsSection.view'),
+              onSelect: () => navigate(`/invoicing/payments/${row.id}`),
+            },
+            ...(row.status === 'RECORDED' && canReversePayment
+              ? [
+                  {
+                    kind: 'item' as const,
+                    id: 'reverse',
+                    label: t('invoicing.invoices.paymentsSection.reverse'),
+                    onSelect: () => navigate(`/invoicing/payments/${row.id}`),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      ),
+    },
   ];
 
   // The list call returns the selection's outstanding and overdue figures with
@@ -344,22 +385,66 @@ export function InvoicingPage() {
     : !orders.isPending && (orders.data?.length ?? 0) === 0
       ? t('invoicing.page.noInvoicableOrders')
       : undefined;
-  const recordReason =
-    hasPermission(session, PAYMENT_PERMISSIONS.record)
-      ? t('invoicing.page.noInvoiceReadPermission')
-      : t('invoicing.page.noRecordPermission');
+  const recordReason = hasPermission(session, PAYMENT_PERMISSIONS.record)
+    ? t('invoicing.page.noInvoiceReadPermission')
+    : t('invoicing.page.noRecordPermission');
+
+  const hasInvoiceFilters = searchInput.trim() !== '' || status !== '' || overdue;
+  const hasPaymentFilters =
+    searchInput.trim() !== '' ||
+    payStatus !== '' ||
+    payMethod !== '' ||
+    startDate !== '' ||
+    endDate !== '';
+  const hasOverdueBalance = toCents(overdueTotal) > 0n;
+  const pageCollectedCents = (paymentQuery.data?.items ?? []).reduce(
+    (sum, row) => (row.status === 'RECORDED' ? sum + toCents(row.amount) : sum),
+    0n,
+  );
+  const pageCollected = centsToString(pageCollectedCents);
+
+  function toggleOverdue(next: boolean) {
+    setInvoicePage(1);
+    setOverdue(next);
+    setParams(next ? { overdue: '1' } : {}, { replace: true });
+  }
+
+  function clearInvoiceFilters() {
+    setSearch('');
+    setStatus('');
+    toggleOverdue(false);
+  }
+
+  function clearPaymentFilters() {
+    setSearch('');
+    setPayStatus('');
+    setPayMethod('');
+    setStartDate('');
+    setEndDate('');
+    setPaymentPage(1);
+  }
 
   return (
     <section className="invoicing-page" aria-label={t('invoicing.page.sectionAria')}>
       <PageHeader
         title={t('invoicing.page.title')}
         description={t('invoicing.page.description')}
+        secondaryActions={
+          active === 'invoices'
+            ? [
+                <Button key="scan" type="button" variant="secondary" onClick={() => setScanOpen(true)}>
+                  {t('invoicing.codes.scanInvoice')}
+                </Button>,
+              ]
+            : undefined
+        }
         primaryAction={
           active === 'invoices' ? (
             <Button
               variant="primary"
               aria-label={t('invoicing.page.createInvoice')}
               disabled={!canWriteInvoices || orders.isPending || (orders.data?.length ?? 0) === 0}
+              title={createReason}
               reason={createReason}
               onClick={startCreate}
             >
@@ -370,6 +455,7 @@ export function InvoicingPage() {
               variant="primary"
               aria-label={t('invoicing.page.recordPayment')}
               disabled={!canRecordPayment}
+              title={canRecordPayment ? undefined : recordReason}
               reason={canRecordPayment ? undefined : recordReason}
               onClick={() => startRecordPayment()}
             >
@@ -384,21 +470,90 @@ export function InvoicingPage() {
           <>
             {figuresReady && (
               <div className="invoice-metrics">
-                <div>
-                  <span>{t('invoicing.page.metrics.outstandingSelection')}</span>
-                  <strong className="numeric-cell">
+                <div className="invoice-metric-card">
+                  <span className="invoice-metric-card__label">
+                    {t('invoicing.page.metrics.outstandingSelection')}
+                  </span>
+                  <strong className="invoice-metric-card__value numeric-cell">
                     {formatMoneyLocalized(outstanding, currency, 2)}
                   </strong>
                 </div>
-                <div>
-                  <span>{t('invoicing.page.metrics.overdueSelection')}</span>
-                  <strong className="numeric-cell">
+                <button
+                  type="button"
+                  className={[
+                    'invoice-metric-card',
+                    'invoice-metric-card--interactive',
+                    hasOverdueBalance ? 'invoice-metric-card--danger' : '',
+                    overdue ? 'invoice-metric-card--active' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  aria-pressed={overdue}
+                  onClick={() => toggleOverdue(!overdue)}
+                >
+                  <span className="invoice-metric-card__label">
+                    {t('invoicing.page.metrics.overdueSelection')}
+                  </span>
+                  <strong className="invoice-metric-card__value numeric-cell">
                     {formatMoneyLocalized(overdueTotal, currency, 2)}
+                  </strong>
+                  <span className="invoice-metric-card__hint">
+                    {overdue
+                      ? t('invoicing.page.metrics.showingOverdueOnly')
+                      : t('invoicing.page.metrics.clickToFilterOverdue')}
+                  </span>
+                </button>
+                <div className="invoice-metric-card">
+                  <span className="invoice-metric-card__label">
+                    {t('invoicing.page.metrics.invoicesInView')}
+                  </span>
+                  <strong className="invoice-metric-card__value numeric-cell">
+                    {invoiceQuery.data?.total ?? 0}
                   </strong>
                 </div>
               </div>
             )}
-            {figuresReady && filterNote !== null && <p className="invoice-filter-note">{filterNote}</p>}
+            {figuresReady && filterNote !== null && (
+              <p className="invoice-filter-note">{filterNote}</p>
+            )}
+            <div className="invoice-status-chips" role="group" aria-label={t('invoicing.invoices.quickFiltersAria')}>
+              <button
+                type="button"
+                className={status === '' && !overdue ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
+                aria-pressed={status === '' && !overdue}
+                onClick={() => {
+                  setStatus('');
+                  toggleOverdue(false);
+                }}
+              >
+                {t('invoicing.invoices.allFilterChip')}
+              </button>
+              {(['DRAFT', 'ISSUED', 'PARTIALLY_PAID', 'PAID', 'VOID'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={status === value && !overdue ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
+                  aria-pressed={status === value && !overdue}
+                  onClick={() => {
+                    setStatus(value);
+                    toggleOverdue(false);
+                  }}
+                >
+                  {t(`invoicing.status.${value}`)}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={overdue ? 'invoice-chip invoice-chip--danger invoice-chip--active' : 'invoice-chip'}
+                aria-pressed={overdue}
+                onClick={() => {
+                  setStatus('');
+                  toggleOverdue(!overdue);
+                }}
+              >
+                {t('invoicing.invoices.overdueOnly')}
+              </button>
+            </div>
             <div className="invoice-toolbar">
               <Input
                 id="invoice-search"
@@ -424,25 +579,19 @@ export function InvoicingPage() {
                 }))}
                 placeholder={t('invoicing.invoices.allStatuses')}
               />
-              <label className="invoice-toggle">
-                <input
-                  type="checkbox"
-                  checked={overdue}
-                  onChange={(event) => {
-                    const checked = event.target.checked;
-                    setInvoicePage(1);
-                    setOverdue(checked);
-                    setParams(checked ? { overdue: '1' } : {}, { replace: true });
-                  }}
-                />{' '}
-                {t('invoicing.invoices.overdueOnly')}
-              </label>
-              <SavedViews
-                storageKey="nexuserp-invoice-views"
-                current={invoiceViewState}
-                nameFor={invoiceViewName}
-                onSelect={restoreInvoiceView}
-              />
+              <div className="invoice-toolbar__actions">
+                {hasInvoiceFilters && (
+                  <Button type="button" variant="secondary" onClick={clearInvoiceFilters}>
+                    {t('invoicing.invoices.clearFilters')}
+                  </Button>
+                )}
+                <SavedViews
+                  storageKey="nexuserp-invoice-views"
+                  current={invoiceViewState}
+                  nameFor={invoiceViewName}
+                  onSelect={restoreInvoiceView}
+                />
+              </div>
             </div>
             {invoiceQuery.isError ? (
               <ErrorState
@@ -462,7 +611,9 @@ export function InvoicingPage() {
                     : t('invoicing.invoices.empty.description')
                 }
                 actionLabel={
-                  search || status || overdue ? t('invoicing.invoices.empty.clearFilters') : undefined
+                  search || status || overdue
+                    ? t('invoicing.invoices.empty.clearFilters')
+                    : undefined
                 }
                 onAction={
                   search || status || overdue
@@ -487,8 +638,16 @@ export function InvoicingPage() {
                 sortColumn={invoiceSort}
                 sortDirection={invoiceDirection}
                 onSortChange={(column, direction) => {
-                  const keys: readonly InvoiceSortField[] = ['number', 'status', 'issueDate', 'dueDate', 'createdAt', 'customerName'];
-                  if (keys.includes(column as InvoiceSortField)) setInvoiceSort(column as InvoiceSortField);
+                  const keys: readonly InvoiceSortField[] = [
+                    'number',
+                    'status',
+                    'issueDate',
+                    'dueDate',
+                    'createdAt',
+                    'customerName',
+                  ];
+                  if (keys.includes(column as InvoiceSortField))
+                    setInvoiceSort(column as InvoiceSortField);
                   setInvoiceDirection(direction);
                 }}
                 onPageChange={setInvoicePage}
@@ -497,7 +656,27 @@ export function InvoicingPage() {
           </>
         ) : (
           <>
-            <div className="invoice-toolbar">
+            {paymentQuery.data !== undefined && (
+              <div className="invoice-metrics">
+                <div className="invoice-metric-card">
+                  <span className="invoice-metric-card__label">
+                    {t('invoicing.page.metrics.paymentsInView')}
+                  </span>
+                  <strong className="invoice-metric-card__value numeric-cell">
+                    {paymentQuery.data.total}
+                  </strong>
+                </div>
+                <div className="invoice-metric-card">
+                  <span className="invoice-metric-card__label">
+                    {t('invoicing.page.metrics.collectedOnPage')}
+                  </span>
+                  <strong className="invoice-metric-card__value numeric-cell">
+                    {formatMoneyLocalized(pageCollected, currency, 2)}
+                  </strong>
+                </div>
+              </div>
+            )}
+            <div className="invoice-toolbar invoice-toolbar--payments">
               <Input
                 id="payment-search"
                 label={t('invoicing.invoices.paymentsSection.search')}
@@ -556,12 +735,19 @@ export function InvoicingPage() {
                   setEndDate(event.target.value);
                 }}
               />
-              <SavedViews
-                storageKey="nexuserp-payment-views"
-                current={paymentViewState}
-                nameFor={paymentViewName}
-                onSelect={restorePaymentView}
-              />
+              <div className="invoice-toolbar__actions">
+                {hasPaymentFilters && (
+                  <Button type="button" variant="secondary" onClick={clearPaymentFilters}>
+                    {t('invoicing.invoices.clearFilters')}
+                  </Button>
+                )}
+                <SavedViews
+                  storageKey="nexuserp-payment-views"
+                  current={paymentViewState}
+                  nameFor={paymentViewName}
+                  onSelect={restorePaymentView}
+                />
+              </div>
             </div>
             {startDate && endDate && endDate < startDate && (
               <p className="form-error" role="alert">
@@ -576,7 +762,11 @@ export function InvoicingPage() {
             ) : paymentQuery.data?.total === 0 ? (
               (() => {
                 const filtered =
-                  search !== '' || payStatus !== '' || payMethod !== '' || startDate !== '' || endDate !== '';
+                  search !== '' ||
+                  payStatus !== '' ||
+                  payMethod !== '' ||
+                  startDate !== '' ||
+                  endDate !== '';
                 return (
                   <EmptyState
                     title={
@@ -620,8 +810,15 @@ export function InvoicingPage() {
                 sortColumn={paymentSort}
                 sortDirection={paymentDirection}
                 onSortChange={(column, direction) => {
-                  const keys: readonly PaymentSortField[] = ['number', 'paymentDate', 'customerName', 'method', 'status'];
-                  if (keys.includes(column as PaymentSortField)) setPaymentSort(column as PaymentSortField);
+                  const keys: readonly PaymentSortField[] = [
+                    'number',
+                    'paymentDate',
+                    'customerName',
+                    'method',
+                    'status',
+                  ];
+                  if (keys.includes(column as PaymentSortField))
+                    setPaymentSort(column as PaymentSortField);
                   setPaymentDirection(direction);
                 }}
                 onPageChange={setPaymentPage}
@@ -660,10 +857,8 @@ export function InvoicingPage() {
                       },
                       onError: (failure) =>
                         setCreateError(
-                          describeFailure(
-                            failure,
-                            t('invoicing.page.createDraftError'),
-                            (id) => t('invoicing.requestId', { id }),
+                          describeFailure(failure, t('invoicing.page.createDraftError'), (id) =>
+                            t('invoicing.requestId', { id }),
                           ),
                         ),
                     },
@@ -683,6 +878,13 @@ export function InvoicingPage() {
           </p>
         )}
       </Dialog>
+      <QuickScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        mode="invoice"
+        title={t('invoicing.codes.scanInvoice')}
+        onInvoiceResolved={(inv) => navigate(`/invoicing/${inv.id}`)}
+      />
     </section>
   );
 }

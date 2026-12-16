@@ -1,4 +1,4 @@
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 import { GROUP_LABEL_KEYS, NAVIGATION, NAV_LABEL_KEYS } from './navigation';
@@ -23,6 +23,7 @@ import { GROUP_LABEL_KEYS, NAVIGATION, NAV_LABEL_KEYS } from './navigation';
 export interface BreadcrumbCrumb {
   readonly label: string;
   readonly current: boolean;
+  readonly to?: string;
 }
 
 /** Segment labels shared by detail routes. Values are locale keys. */
@@ -77,19 +78,28 @@ export function Breadcrumb() {
     const entry = parentEntry(pathname);
     if (entry !== null && entry.state === 'available') {
       trail.push({ label: t(`shell.sidebar.groups.${GROUP_LABEL_KEYS[entry.group]}`), current: false });
-      trail.push({ label: crumbLabel(entry.label), current: pathname === entry.path });
+      trail.push({
+        label: crumbLabel(entry.label),
+        current: pathname === entry.path,
+        to: pathname === entry.path ? undefined : entry.path,
+      });
 
       const remainder = pathname.slice(entry.path.length).split('/').filter(Boolean);
+      let accPath = entry.path;
       for (const segment of remainder) {
+        accPath = `${accPath}/${segment}`;
         const key = SEGMENT_LABEL_KEYS[segment];
         // A UUID (or any opaque id) has no readable name without fetching the
         // record; "Details" is honest, where echoing the id would be noise.
         trail.push({
           label: key !== undefined ? t(key) : t('shell.breadcrumb.details'),
           current: false,
+          to: key !== undefined ? accPath : undefined,
         });
       }
-      if (trail.length > 0) trail[trail.length - 1] = { ...trail[trail.length - 1], current: true };
+      if (trail.length > 0) {
+        trail[trail.length - 1] = { ...trail[trail.length - 1], current: true, to: undefined };
+      }
     }
   }
 
@@ -104,7 +114,13 @@ export function Breadcrumb() {
             className={crumb.current ? 'breadcrumb__current' : undefined}
             aria-current={crumb.current ? 'page' : undefined}
           >
-            {crumb.label}
+            {crumb.to && !crumb.current ? (
+              <Link className="breadcrumb__link" to={crumb.to}>
+                {crumb.label}
+              </Link>
+            ) : (
+              crumb.label
+            )}
           </li>
         ))}
       </ol>

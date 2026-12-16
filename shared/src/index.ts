@@ -20,3 +20,4 @@ export * from './sales/index.js';
 export * from './invoicing/index.js';
 export * from './modules/index.js';
 export * from './currencies/index.js';
+export * from './codes/index.js';

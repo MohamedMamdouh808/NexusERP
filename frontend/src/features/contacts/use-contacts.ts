@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import * as contactsClient from '../../services/contacts-client';
 import type { Contact, CreateContactInput, UpdateContactInput, ListContactsParams } from '../../services/contacts-client';
@@ -21,6 +21,7 @@ export function useContacts(params: ListContactsParams) {
       if (!res.ok) throw toError(res.failure);
       return res.data;
     },
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -1,6 +1,6 @@
 /** The system health panel. */
 export default {
-  title: 'System health',
+  title: 'System Health',
   loading: 'Loading the system health report',
   loadError: 'The system health report could not be read.',
   tryAgain: 'Check again',

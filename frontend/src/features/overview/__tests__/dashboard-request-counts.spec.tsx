@@ -84,7 +84,7 @@ describe('Dashboard request counts (T029)', () => {
     const fetchMock = stubAllEndpoints();
     renderDashboard();
 
-    await screen.findByText(/How are we doing/);
+    await screen.findByText(/Key performance metrics/);
     const keys = fetchMock.mock.calls.map(([input]) => requestKey(String(input)));
 
     // The first eight dispatched requests are the first batch, in whatever
