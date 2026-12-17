@@ -149,9 +149,11 @@ export function DropdownMenu({ trigger, label, entries, className }: DropdownMen
 
   // Focus the first available entry as the menu opens, so a keyboard user is
   // inside it rather than on a trigger whose next Tab is unpredictable.
+  // `preventScroll: true` prevents Chromium from scrolling `overflow: hidden`
+  // app-shell ancestors when the portaled list mounts at the end of `body`.
   useEffect(() => {
     if (!open) return;
-    listRef.current?.querySelector<HTMLElement>(FOCUSABLE_ITEM)?.focus();
+    listRef.current?.querySelector<HTMLElement>(FOCUSABLE_ITEM)?.focus({ preventScroll: true });
   }, [open]);
 
   function openMenu() {
@@ -161,7 +163,7 @@ export function DropdownMenu({ trigger, label, entries, className }: DropdownMen
 
   function closeAndRestoreFocus() {
     close();
-    triggerRef.current?.focus();
+    triggerRef.current?.focus({ preventScroll: true });
   }
 
   function onRootKeyDown(event: KeyboardEvent<HTMLDivElement>) {

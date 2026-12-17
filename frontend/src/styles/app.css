@@ -1662,8 +1662,10 @@
 }
 
 .menu__list--portal {
+  position: fixed;
   inset-inline-end: auto;
-  top: auto;
+  top: 0;
+  left: 0;
   min-inline-size: auto;
   width: max-content;
   max-width: calc(100vw - 1rem);
