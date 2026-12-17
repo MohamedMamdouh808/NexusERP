@@ -148,6 +148,8 @@ model User {
   invitations Invitation[]
   notifications Notification[]
   savedViews SavedView[]
+  aiConversations AiConversation[]
+  aiProposedActions AiProposedAction[]
 
   @@map("users")
 }
@@ -199,6 +201,9 @@ model Organization {
   paymentReversals PaymentReversal[]
   notifications Notification[]
   savedViews SavedView[]
+  aiConversations AiConversation[]
+  aiMessages AiMessage[]
+  aiProposedActions AiProposedAction[]
   organizationModules OrganizationModule[]
 
   @@map("organizations")
@@ -1183,5 +1188,76 @@ model Notification {
   @@index([organizationId, userId, readAt, dismissedAt], map: "notifications_org_user_read_idx")
   @@index([organizationId, userId, createdAt], map: "notifications_org_user_created_idx")
   @@map("notifications")
+}
+
+/// Organization + user scoped AI Helper conversation thread.
+model AiConversation {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  title          String   @db.VarChar(160)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  messages        AiMessage[]
+  proposedActions AiProposedAction[]
+
+  @@unique([organizationId, id], map: "ai_conversations_org_id_key")
+  @@index([organizationId, userId, updatedAt], map: "ai_conversations_org_user_updated_idx")
+  @@map("ai_conversations")
+}
+
+/// Single user or assistant turn inside an AI Helper conversation.
+model AiMessage {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  /// "user" or "assistant"
+  role           String   @db.VarChar(16)
+  content        String   @db.Text
+  /// Optional JSON metadata (e.g. clickable entity links, tool call summaries).
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversation AiConversation @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Cascade)
+
+  proposedActions AiProposedAction[]
+
+  @@unique([organizationId, id], map: "ai_messages_org_id_key")
+  @@index([organizationId, conversationId, createdAt], map: "ai_messages_org_conv_created_idx")
+  @@map("ai_messages")
+}
+
+/// Confirmation-gated draft/create action proposed by the AI Helper.
+model AiProposedAction {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  conversationId   String    @map("conversation_id") @db.Uuid
+  messageId        String    @map("message_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  actionType       String    @map("action_type") @db.VarChar(64)
+  summary          String    @db.VarChar(500)
+  payload          Json
+  /// PENDING, CONFIRMED, CANCELLED, or FAILED
+  status           String    @default("PENDING") @db.VarChar(24)
+  resultEntityType String?   @map("result_entity_type") @db.VarChar(64)
+  resultEntityId   String?   @map("result_entity_id") @db.VarChar(128)
+  resultPath       String?   @map("result_path") @db.VarChar(255)
+  errorMessage     String?   @map("error_message") @db.VarChar(1000)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedAt       DateTime? @map("resolved_at") @db.Timestamptz(6)
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversation AiConversation @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Cascade)
+  message      AiMessage      @relation(fields: [organizationId, messageId], references: [organizationId, id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, conversationId, createdAt], map: "ai_proposed_actions_org_conv_idx")
+  @@index([organizationId, userId, status], map: "ai_proposed_actions_org_user_status_idx")
+  @@map("ai_proposed_actions")
 }
 

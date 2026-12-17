@@ -15,5 +15,6 @@ import invoicing from './invoicing';
 import reports from './reports';
 import administration from './administration';
 import health from './health';
+import ai from './ai';
 
-export default { common, ui, shell, auth, profile, error, products, contacts, overview, dashboard, inventory, purchasing, sales, invoicing, reports, administration, health };
+export default { common, ui, shell, auth, profile, error, products, contacts, overview, dashboard, inventory, purchasing, sales, invoicing, reports, administration, health, ai };

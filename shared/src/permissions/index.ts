@@ -27,6 +27,7 @@ export const PERMISSION_MODULES = [
   'users',
   'roles',
   'settings',
+  'ai',
 ] as const;
 
 export type PermissionModule = (typeof PERMISSION_MODULES)[number];
@@ -92,6 +93,9 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   { code: 'users.manage', module: 'users', description: 'Create users and manage memberships' },
   { code: 'roles.manage', module: 'roles', description: 'Create roles and assign permissions' },
   { code: 'settings.manage', module: 'settings', description: 'Change organization settings and modules' },
+
+  // AI Assistant
+  { code: 'ai.use', module: 'ai', description: 'Use the AI Helper for live queries and draft actions' },
 ] as const;
 
 /** Every permission code, as a set for O(1) lookup. */
@@ -140,7 +144,10 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = [
     permissions: PERMISSION_CATALOG.map((permission) => permission.code)
       .filter(
         (code) =>
-          code !== 'users.manage' && code !== 'roles.manage' && code !== 'settings.manage',
+          code !== 'users.manage' &&
+          code !== 'roles.manage' &&
+          code !== 'settings.manage' &&
+          code !== 'ai.use',
       ),
   },
   {

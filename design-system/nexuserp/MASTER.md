@@ -254,6 +254,7 @@ The sidebar renders this navigation list and nothing else. All twelve listed des
 | General | Sales Orders | available |
 | General | Inventory | available |
 | General | Reports | available |
+| General | AI Assistant | available |
 | Management | Products | available |
 | Management | Customers & Suppliers | available |
 | Management | Purchasing | available |

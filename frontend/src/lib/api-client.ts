@@ -56,6 +56,11 @@ export function setCsrfProvider(provider: CsrfProvider): void {
   csrfProvider = provider;
 }
 
+/** Reads the current CSRF token for streaming endpoints that bypass `apiRequest`. */
+export function getCsrfToken(): string | null {
+  return csrfProvider();
+}
+
 /** Called whenever the service answers 401, so the app can drop its session. */
 type UnauthorizedHandler = () => void;
 

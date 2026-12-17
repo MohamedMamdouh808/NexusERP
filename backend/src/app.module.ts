@@ -22,6 +22,7 @@ import { InvoicingModule } from './modules/invoicing/invoicing.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SavedViewsModule } from './modules/saved-views/saved-views.module';
+import { AiModule } from './modules/ai/ai.module';
 
 /**
  * The application root.
@@ -56,6 +57,7 @@ import { SavedViewsModule } from './modules/saved-views/saved-views.module';
     ReportsModule,
     NotificationsModule,
     SavedViewsModule,
+    AiModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

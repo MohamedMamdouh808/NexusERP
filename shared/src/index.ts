@@ -21,3 +21,4 @@ export * from './invoicing/index.js';
 export * from './modules/index.js';
 export * from './currencies/index.js';
 export * from './codes/index.js';
+export * from './ai/index.js';

@@ -21,7 +21,7 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useTranslation } from 'react-i18next';
-import { QrCode } from 'lucide-react';
+import { QrCode, Sparkles } from 'lucide-react';
 
 import { signOut, switchOrganizationForSession, useSession } from '../../services/auth-session';
 import { roleLabel } from './role-label';
@@ -40,6 +40,7 @@ interface TopBarProps {
   readonly onMenuToggle?: () => void;
   readonly onOpenCommandPalette?: () => void;
   readonly onOpenQuickScan?: () => void;
+  readonly onOpenAiDrawer?: () => void;
 }
 
 export function TopBar({
@@ -48,6 +49,7 @@ export function TopBar({
   onMenuToggle = () => {},
   onOpenCommandPalette = () => {},
   onOpenQuickScan = () => {},
+  onOpenAiDrawer = () => {},
 }: TopBarProps = {}) {
   const fallbackMenuButtonRef = useRef<HTMLButtonElement>(null);
   const activeMenuButtonRef = menuButtonRef ?? fallbackMenuButtonRef;
@@ -126,6 +128,18 @@ export function TopBar({
         >
           <QrCode size={16} aria-hidden="true" />
           <span className="top-bar__scan-label">{t('shell.topBar.scan')}</span>
+        </button>
+      )}
+      {session.status === 'signed-in' && session.permissions.includes('ai.use') && (
+        <button
+          type="button"
+          className="top-bar__ai"
+          onClick={onOpenAiDrawer}
+          aria-label={t('shell.topBar.aiHelperAria')}
+          title={t('shell.topBar.aiHelperTitle')}
+        >
+          <Sparkles size={16} aria-hidden="true" />
+          <span className="top-bar__ai-label">{t('shell.topBar.aiHelper')}</span>
         </button>
       )}
     </div>

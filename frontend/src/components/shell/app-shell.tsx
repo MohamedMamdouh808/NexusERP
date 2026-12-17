@@ -14,6 +14,9 @@ const CommandPalette = lazy(() =>
 const QuickScanModal = lazy(() =>
   import('../codes/quick-scan-modal').then((m) => ({ default: m.QuickScanModal })),
 );
+const AiDrawer = lazy(() =>
+  import('../../features/ai/ai-drawer').then((m) => ({ default: m.AiDrawer })),
+);
 
 /**
  * The authenticated application shell (T086).
@@ -35,6 +38,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [paletteMounted, setPaletteMounted] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [scanMounted, setScanMounted] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiMounted, setAiMounted] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const session = useSession();
   const gTimer = useRef<number | null>(null);
@@ -46,6 +51,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (scanOpen) setScanMounted(true);
   }, [scanOpen]);
+
+  useEffect(() => {
+    if (aiOpen) setAiMounted(true);
+  }, [aiOpen]);
 
   // Route changes after the first paint: reset scroll and move focus into main
   // without remounting the entire subtree on sub-tab navigation.
@@ -86,6 +95,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         setScanOpen((open) => !open);
         return;
       }
+      if (command && event.key.toLowerCase() === 'j') {
+        if (session.status === 'signed-in' && session.permissions.includes('ai.use')) {
+          event.preventDefault();
+          setMobileNavigationOpen(false);
+          setAiOpen((open) => !open);
+        }
+        return;
+      }
       if (typing || command || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === 'g') {
@@ -106,7 +123,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       document.removeEventListener('keydown', onKey);
       if (gTimer.current !== null) window.clearTimeout(gTimer.current);
     };
-  }, [navigate]);
+  }, [navigate, session]);
   const gatedModule = moduleForPath(location.pathname);
   useEffect(() => {
     setMobileNavigationOpen(false);
@@ -151,6 +168,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           setMobileNavigationOpen(false);
           setScanOpen(true);
         }}
+        onOpenAiDrawer={() => {
+          setMobileNavigationOpen(false);
+          setAiOpen(true);
+        }}
       />
       {mobileNavigationOpen && (
         <button
@@ -172,6 +193,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       {scanMounted && (
         <Suspense fallback={null}>
           <QuickScanModal open={scanOpen} onClose={() => setScanOpen(false)} />
+        </Suspense>
+      )}
+      {aiMounted && (
+        <Suspense fallback={null}>
+          <AiDrawer open={aiOpen} onClose={() => setAiOpen(false)} />
         </Suspense>
       )}
     </div>

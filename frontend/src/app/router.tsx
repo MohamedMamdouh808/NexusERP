@@ -38,6 +38,9 @@ const InvitationsPage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('../features/profile/profile-page').then((m) => ({ default: m.ProfilePage })),
 );
+const AssistantPage = lazy(() =>
+  import('../features/ai/assistant-page').then((m) => ({ default: m.AssistantPage })),
+);
 const OverviewPage = lazy(() =>
   import('../features/overview/dashboard-page').then((m) => ({ default: m.OverviewPage })),
 );
@@ -271,6 +274,7 @@ export const routes: RouteObject[] = [
   { path: '/reports/document-statuses', element: shell(<DocumentStatusesPage />) },
   { path: '/reports/stock-reconciliation', element: shell(<StockReconciliationPage />) },
   { path: '/profile', element: shell(<ProfilePage />) },
+  { path: '/assistant', element: shell(<AssistantPage />) },
   { path: '*', element: <Navigate to="/" replace /> },
 ];
 

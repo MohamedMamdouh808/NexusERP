@@ -48,6 +48,10 @@ const environmentSchema = z.object({
     }),
   SESSION_SECRET: z.string().min(16).optional(),
   CSRF_SECRET: z.string().min(16).optional(),
+  AI_API_KEY: z.string().trim().min(1).optional(),
+  AI_BASE_URL: z.string().trim().url().default('https://api.openai.com/v1'),
+  AI_MODEL: z.string().trim().min(1).default('gpt-4o-mini'),
+  AI_RATE_LIMIT_PER_HOUR: z.coerce.number().int().positive().max(1000).default(30),
 });
 
 export type Environment = z.infer<typeof environmentSchema>;
@@ -67,6 +71,10 @@ export interface Configuration {
   readonly trustProxy: false | number;
   readonly sessionSecret: string | undefined;
   readonly csrfSecret: string | undefined;
+  readonly aiApiKey: string | undefined;
+  readonly aiBaseUrl: string;
+  readonly aiModel: string;
+  readonly aiRateLimitPerHour: number;
   readonly isProduction: boolean;
 }
 
@@ -122,6 +130,10 @@ export function loadConfiguration(source: NodeJS.ProcessEnv = process.env): Conf
     trustProxy: env.TRUST_PROXY === 'false' ? false : Number(env.TRUST_PROXY),
     sessionSecret: env.SESSION_SECRET,
     csrfSecret: env.CSRF_SECRET,
+    aiApiKey: env.AI_API_KEY,
+    aiBaseUrl: env.AI_BASE_URL.replace(/\/+$/, ''),
+    aiModel: env.AI_MODEL,
+    aiRateLimitPerHour: env.AI_RATE_LIMIT_PER_HOUR,
     isProduction: env.NODE_ENV === 'production',
   };
 }
