@@ -4201,7 +4201,9 @@ a.doc-number:focus-visible {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  align-content: center;
+  justify-items: center;
+  gap: var(--spacing-sm);
   padding: var(--spacing-md);
   text-align: center;
   background: var(--color-overlay);
