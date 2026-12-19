@@ -101,6 +101,10 @@ export const AUDIT_ACTIONS = {
   approvalRejected: 'approvals.rejected',
   emailQueued: 'email.queued',
   emailDispatched: 'email.dispatched',
+  posSaleCompleted: 'pos.sale_completed',
+  crmLeadCreated: 'crm.lead_created',
+  crmLeadConverted: 'crm.lead_converted',
+  priceListSaved: 'pricelists.saved',
 } as const;
 
 /** The type of a single audit action code value. */

@@ -30,3 +30,6 @@ export * from './ap/index.js';
 export * from './expenses/index.js';
 export * from './approvals/index.js';
 export * from './email/index.js';
+export * from './pos/index.js';
+export * from './crm/index.js';
+export * from './pricelists/index.js';

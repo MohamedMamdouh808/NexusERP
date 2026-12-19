@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CONTACT_PERMISSIONS, type ContactSortField, type ContactSortOrder } from '@nexuserp/shared';
+import { CONTACT_PERMISSIONS, CRM_PERMISSIONS, type ContactSortField, type ContactSortOrder } from '@nexuserp/shared';
 
 import { PageHeader } from '../../components/shell/page-header';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
@@ -35,6 +35,7 @@ export function ContactsPage() {
   const session = useSession();
   const { t } = useTranslation();
   const canWrite = hasPermission(session, CONTACT_PERMISSIONS.write);
+  const canReadCrm = hasPermission(session, CRM_PERMISSIONS.read);
   const [importOpen, setImportOpen] = useState(false);
   const [searchInput, setSearch] = useState('');
   const search = useDebouncedValue(searchInput);
@@ -149,11 +150,22 @@ export function ContactsPage() {
       <PageHeader
         title={t('contacts.list.pageTitle')}
         description={t('contacts.list.description')}
-        secondaryActions={canWrite ? [
-          <Button key="import" variant="secondary" onClick={() => setImportOpen(true)}>
-            {t('contacts.import.open')}
-          </Button>,
-        ] : undefined}
+        secondaryActions={[
+          ...(canReadCrm
+            ? [
+                <Button key="crm" variant="secondary" onClick={() => navigate('/crm')}>
+                  {t('contacts.crm.openCrm')}
+                </Button>,
+              ]
+            : []),
+          ...(canWrite
+            ? [
+                <Button key="import" variant="secondary" onClick={() => setImportOpen(true)}>
+                  {t('contacts.import.open')}
+                </Button>,
+              ]
+            : []),
+        ]}
         primaryAction={
           canWrite ? (
             <Button variant="primary" onClick={() => navigate('/contacts/new')}>

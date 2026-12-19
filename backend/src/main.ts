@@ -53,6 +53,8 @@ async function bootstrap(): Promise<void> {
 
   // Parse Cookie headers so session guards can read session_id and csrf_token.
   app.use(cookieParser());
+  // Allow modest base64 image payloads for AI supplier bill OCR (under Vercel's 4.5 MB cap).
+  app.useBodyParser('json', { limit: '4mb' });
 
   // Trust nothing unless the environment says how many proxy hops are in front of the
   // service. Behind a proxy the socket address is the proxy's, so an explicit hop count is

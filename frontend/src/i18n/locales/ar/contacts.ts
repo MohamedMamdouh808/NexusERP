@@ -136,6 +136,38 @@ const contacts = {
     archiveLabel: 'أرشفة',
     restoreLabel: 'استعادة',
   },
+  crm: {
+    openCrm: 'مسار المبيعات (CRM)',
+    title: 'مسار المبيعات (CRM)',
+    description: 'تابع العملاء المحتملين والفرص وتوقع القيمة وحوّل الصفقات الناجحة إلى عملاء وعروض أسعار.',
+    newLead: 'فرصة جديدة',
+    empty: 'لا توجد فرص في هذه المرحلة.',
+    stages: {
+      NEW: 'جديد',
+      QUALIFIED: 'مؤهّل',
+      PROPOSAL: 'عرض سعر',
+      WON: 'مكسب',
+      LOST: 'خسارة',
+    },
+    fields: {
+      title: 'عنوان الفرصة',
+      companyName: 'الشركة',
+      contactName: 'اسم جهة الاتصال',
+      email: 'البريد الإلكتروني',
+      phone: 'الهاتف',
+      expectedValue: 'القيمة المتوقعة',
+      expectedCloseDate: 'تاريخ الإغلاق المتوقع',
+      notes: 'ملاحظات',
+      warehouse: 'مستودع عرض السعر',
+    },
+    moveTo: 'نقل إلى',
+    convert: 'تحويل إلى عميل + عرض سعر',
+    converting: 'جارٍ التحويل…',
+    converted: 'تم التحويل',
+    convertTitle: 'تحويل الفرصة إلى عميل وعرض سعر',
+    convertSuccess: 'تم إنشاء العميل ومسودة عرض السعر {{number}}.',
+    saveLead: 'حفظ الفرصة',
+  },
 };
 
 export default contacts;

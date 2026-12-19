@@ -30,6 +30,9 @@ import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { EmailDispatchModule } from './modules/email-dispatch/email-dispatch.module';
 import { ApModule } from './modules/ap/ap.module';
 import { ExpensesModule } from './modules/expenses/expenses.module';
+import { PriceListsModule } from './modules/pricelists/pricelists.module';
+import { CrmModule } from './modules/crm/crm.module';
+import { PosModule } from './modules/pos/pos.module';
 
 /**
  * The application root.
@@ -72,6 +75,9 @@ import { ExpensesModule } from './modules/expenses/expenses.module';
     EmailDispatchModule,
     ApModule,
     ExpensesModule,
+    PriceListsModule,
+    CrmModule,
+    PosModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

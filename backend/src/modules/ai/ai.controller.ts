@@ -23,13 +23,39 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation-pipe';
 import { requireOrganizationId, requireUserId } from '../../common/logging/request-context';
 import { AiService } from './ai.service';
 import { AiActionsService } from './ai-actions.service';
+import { AiV2Service } from './ai-v2.service';
+import { z } from 'zod';
+
+const ocrBillSchema = z
+  .object({
+    imageDataUrl: z.string().min(30, 'Image data is required.'),
+  })
+  .strict();
 
 @Controller('ai')
 export class AiController {
   constructor(
     private readonly ai: AiService,
     private readonly actions: AiActionsService,
+    private readonly aiV2: AiV2Service,
   ) {}
+
+  @Get('alerts')
+  @RequirePermission('ai.use')
+  async alerts() {
+    return {
+      items: await this.aiV2.getAlerts(requireOrganizationId(), requireUserId()),
+    };
+  }
+
+  @Post('ocr-bill')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('ai.use')
+  async ocrBill(
+    @Body(new ZodValidationPipe(ocrBillSchema)) body: { imageDataUrl: string },
+  ) {
+    return this.aiV2.ocrSupplierBill(body.imageDataUrl);
+  }
 
   @Get('status')
   @RequirePermission('ai.use')

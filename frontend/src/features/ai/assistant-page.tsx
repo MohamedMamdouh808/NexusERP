@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/shell/page-header';
 import { Button } from '../../components/ui';
 import { deleteAiConversation, listAiConversations } from '../../services/ai-client';
 import { AiChatPanel } from './ai-chat-panel';
+import { AiV2Panel } from './ai-v2-panel';
 
 export function AssistantPage() {
   const { t } = useTranslation();
@@ -78,6 +79,8 @@ export function AssistantPage() {
           </Button>
         }
       />
+
+      <AiV2Panel />
 
       <div className="assistant-layout">
         <aside className="assistant-sidebar" aria-label={t('ai.conversations')}>

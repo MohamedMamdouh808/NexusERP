@@ -50,6 +50,8 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   // Contacts
   { code: 'contacts.read', module: 'contacts', description: 'View customers and suppliers' },
   { code: 'contacts.write', module: 'contacts', description: 'Create, edit and archive contacts' },
+  { code: 'crm.read', module: 'contacts', description: 'View CRM leads and opportunity pipeline' },
+  { code: 'crm.write', module: 'contacts', description: 'Create, move and convert CRM leads' },
 
   // Products
   { code: 'products.read', module: 'products', description: 'View products, categories and units' },
@@ -58,6 +60,8 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
     module: 'products',
     description: 'Create, edit and archive products and their categories',
   },
+  { code: 'pricelists.read', module: 'products', description: 'View price lists and tier pricing' },
+  { code: 'pricelists.manage', module: 'products', description: 'Create and manage price lists and customer tier assignments' },
 
   // Inventory
   { code: 'inventory.read', module: 'inventory', description: 'View stock balances and movements' },
@@ -84,6 +88,8 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   { code: 'quotes.convert', module: 'sales', description: 'Convert accepted quotations to sales orders' },
   { code: 'returns.read', module: 'sales', description: 'View sales returns (RMA)' },
   { code: 'returns.process', module: 'sales', description: 'Create, receive and cancel sales returns' },
+  { code: 'pos.read', module: 'sales', description: 'View point-of-sale checkout history' },
+  { code: 'pos.sell', module: 'sales', description: 'Complete point-of-sale checkout sales' },
 
   // Invoicing
   { code: 'invoices.read', module: 'invoices', description: 'View invoices' },
@@ -143,6 +149,11 @@ const SALES_PERMISSIONS = [
   'quotes.write',
   'quotes.convert',
   'returns.read',
+  'pos.read',
+  'pos.sell',
+  'crm.read',
+  'crm.write',
+  'pricelists.read',
   'invoices.read',
   'credits.read',
   'taxes.read',
@@ -176,6 +187,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = [
           code !== 'taxes.manage' &&
           code !== 'approvals.manage' &&
           code !== 'email.manage' &&
+          code !== 'pricelists.manage' &&
           code !== 'ai.use',
       ),
   },

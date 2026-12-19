@@ -6,7 +6,7 @@ import { PageHeader } from '../../components/shell/page-header';
 import { Button, Card, TabStrip } from '../../components/ui';
 import type { TabDefinition } from '../../components/ui';
 import { hasPermission, useSession } from '../../services/auth-session';
-import { QUOTE_PERMISSIONS, RETURNS_PERMISSIONS, SALES_PERMISSIONS } from '@nexuserp/shared';
+import { POS_PERMISSIONS, QUOTE_PERMISSIONS, RETURNS_PERMISSIONS, SALES_PERMISSIONS } from '@nexuserp/shared';
 import { OrdersTab } from './orders-tab';
 import { QuotesTab } from './quotes-tab';
 import { ReturnsTab } from './returns-tab';
@@ -18,6 +18,7 @@ export function SalesPage() {
   const { t } = useTranslation();
   const session = useSession();
   const canWrite = hasPermission(session, SALES_PERMISSIONS.write);
+  const canReadPos = hasPermission(session, POS_PERMISSIONS.read);
   const canReadQuotes = hasPermission(session, QUOTE_PERMISSIONS.read);
   const canReadReturns = hasPermission(session, RETURNS_PERMISSIONS.read);
   const tabs: readonly TabDefinition[] = [
@@ -43,6 +44,15 @@ export function SalesPage() {
       <PageHeader
         title={t('sales.page.title')}
         description={t('sales.page.description')}
+        secondaryActions={
+          canReadPos
+            ? [
+                <Button key="pos" variant="secondary" onClick={() => navigate('/pos')}>
+                  {t('sales.pos.openPos')}
+                </Button>,
+              ]
+            : undefined
+        }
         primaryAction={
           canWrite ? (
             <Button variant="primary" onClick={() => navigate('/sales/new')}>

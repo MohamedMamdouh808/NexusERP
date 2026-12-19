@@ -166,6 +166,26 @@ const products = {
     layoutThermal: 'رول حراري (50 × 30 مم)',
     copiesPerProduct: 'عدد النسخ لكل منتج',
   },
+  priceLists: {
+    openPriceLists: 'قوائم الأسعار',
+    title: 'قوائم الأسعار والشرائح',
+    description: 'أنشئ شرائح تسعير للعملاء وأسعار جملة حسب الكمية تُطبّق في نقطة البيع وعروض الأسعار.',
+    newList: 'قائمة أسعار جديدة',
+    name: 'الاسم',
+    descriptionLabel: 'الوصف',
+    defaultList: 'قائمة افتراضية',
+    create: 'إنشاء القائمة',
+    addItem: 'إضافة سعر شريحة',
+    product: 'المنتج',
+    minQuantity: 'الحد الأدنى للكمية',
+    unitPrice: 'سعر الوحدة',
+    remove: 'حذف',
+    empty: 'لا توجد قوائم أسعار بعد.',
+    emptyItems: 'لا توجد شرائح أسعار مضافة بعد.',
+    assignmentsTitle: 'ربط قوائم الأسعار بالعملاء',
+    basePrice: 'سعر البيع الأساسي',
+    savedToast: 'تم تحديث قائمة الأسعار.',
+  },
 };
 
 export default products;

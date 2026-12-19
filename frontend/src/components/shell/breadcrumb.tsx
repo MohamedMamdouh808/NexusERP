@@ -38,6 +38,9 @@ const SEGMENT_LABEL_KEYS: Record<string, string> = {
   expenses: 'invoicing.page.tabs.expenses',
   bills: 'purchasing.page.tabs.bills',
   approvals: 'administration.approvals.inboxTitle',
+  'price-lists': 'products.priceLists.title',
+  pos: 'sales.pos.title',
+  crm: 'contacts.crm.title',
   receipts: 'shell.breadcrumb.receipts',
   payments: 'shell.breadcrumb.payments',
   roles: 'shell.breadcrumb.roles',
@@ -81,6 +84,14 @@ export function Breadcrumb() {
   if (pathname === '/profile') {
     trail.push({ label: t('shell.sidebar.groups.General'), current: false });
     trail.push({ label: t('profile.header.title'), current: true });
+  } else if (pathname === '/pos') {
+    trail.push({ label: t('shell.sidebar.groups.Management'), current: false });
+    trail.push({ label: t('sales.page.title'), current: false, to: '/sales' });
+    trail.push({ label: t('sales.pos.title'), current: true });
+  } else if (pathname === '/crm') {
+    trail.push({ label: t('shell.sidebar.groups.Management'), current: false });
+    trail.push({ label: t('contacts.list.pageTitle'), current: false, to: '/contacts' });
+    trail.push({ label: t('contacts.crm.title'), current: true });
   } else {
     const entry = parentEntry(pathname);
     if (entry !== null && entry.state === 'available') {

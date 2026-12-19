@@ -14,6 +14,47 @@ export interface SendMessageOutcome {
   readonly assistantMessage: AiMessageDto;
 }
 
+export interface AiAlertItem {
+  readonly id: string;
+  readonly severity: 'critical' | 'warning' | 'info';
+  readonly category: 'overdue_ar' | 'overdue_ap' | 'duplicate_bill' | 'low_stock' | 'pending_approval';
+  readonly title: string;
+  readonly detail: string;
+  readonly path: string;
+}
+
+export interface ExtractedBillLine {
+  readonly description: string;
+  readonly quantity: string;
+  readonly unitCost: string;
+  readonly taxPercent: string;
+}
+
+export interface ExtractedBillResult {
+  readonly vendorName: string;
+  readonly invoiceRef: string;
+  readonly billDate: string;
+  readonly dueDate: string;
+  readonly notes: string;
+  readonly lines: readonly ExtractedBillLine[];
+}
+
+export async function getAiAlerts(): Promise<
+  ApiResult<{ readonly items: readonly AiAlertItem[] }>
+> {
+  return requestJson<{ readonly items: readonly AiAlertItem[] }>('/api/v1/ai/alerts');
+}
+
+export async function ocrSupplierBillImage(
+  imageDataUrl: string,
+): Promise<ApiResult<ExtractedBillResult>> {
+  return requestJson<ExtractedBillResult>('/api/v1/ai/ocr-bill', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ imageDataUrl }),
+  });
+}
+
 export async function getAiStatus(): Promise<ApiResult<AiStatusDto>> {
   return requestJson<AiStatusDto>('/api/v1/ai/status');
 }

@@ -72,6 +72,22 @@ const ai = {
       'ساعدني في إنشاء عميل جديد',
     ],
   },
+  v2: {
+    alertsTitle: 'تنبيهات استباقية',
+    noAlerts: 'لا توجد تنبيهات عاجلة حالياً.',
+    ocrTitle: 'مسح فاتورة مورد (OCR)',
+    ocrSubtitle: 'ارفع صورة لفاتورة مورد لاستخراج البنود تلقائياً وحفظها كمسودة فاتورة مورد.',
+    ocrUpload: 'رفع صورة الفاتورة',
+    ocrScanning: 'جارٍ قراءة الفاتورة…',
+    ocrSupplier: 'المورد',
+    ocrInvoiceRef: 'مرجع فاتورة المورد',
+    ocrBillDate: 'تاريخ الفاتورة',
+    ocrDueDate: 'تاريخ الاستحقاق',
+    ocrSaveDraft: 'حفظ كمسودة فاتورة مورد',
+    ocrSaving: 'جارٍ حفظ المسودة…',
+    ocrSaved: 'تم إنشاء مسودة فاتورة المورد {{number}}.',
+    ocrClear: 'مسح',
+  },
 };
 
 export default ai;

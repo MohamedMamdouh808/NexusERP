@@ -163,6 +163,8 @@ model User {
   expensesCreated Expense[] @relation("expense_created_by")
   approvalRequestsCreated ApprovalRequest[] @relation("approval_requested_by")
   approvalRequestsDecided ApprovalRequest[] @relation("approval_decided_by")
+  crmLeadsCreated         CrmLead[]         @relation("crm_lead_created_by")
+  posSalesCreated         PosSale[]         @relation("pos_sale_created_by")
 
   @@map("users")
 }
@@ -233,6 +235,11 @@ model Organization {
   expenses Expense[]
   approvalRules ApprovalRule[]
   approvalRequests ApprovalRequest[]
+  priceLists PriceList[]
+  priceListItems PriceListItem[]
+  crmLeads CrmLead[]
+  posSales PosSale[]
+  posSaleLines PosSaleLine[]
   organizationModules OrganizationModule[]
 
   @@map("organizations")
@@ -449,6 +456,7 @@ model Warehouse {
   transfersOut   StockTransfer[] @relation("transfer_source_warehouse")
   transfersIn    StockTransfer[] @relation("transfer_dest_warehouse")
   salesReturns   SalesReturn[]
+  posSales       PosSale[]
 
   @@unique([organizationId, id], map: "warehouses_organization_id_id_key")
   @@index([organizationId])
@@ -569,12 +577,14 @@ model Contact {
   region         String?      @db.VarChar(100)
   postalCode     String?      @map("postal_code") @db.VarChar(32)
   country        String?      @db.VarChar(100)
+  priceListId    String?      @map("price_list_id") @db.Uuid
   isArchived     Boolean      @default(false) @map("is_archived")
   version        Int          @default(1)
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  priceList      PriceList?   @relation(fields: [organizationId, priceListId], references: [organizationId, id], onDelete: SetNull)
 
   @@unique([organizationId, id], map: "contacts_organization_id_id_key")
   @@unique([organizationId, code], map: "contacts_organization_id_code_key")
@@ -590,6 +600,8 @@ model Contact {
   salesReturns   SalesReturn[]
   supplierBills  SupplierBill[]
   vendorPayments VendorPayment[]
+  crmLeads       CrmLead[]
+  posSales       PosSale[]
   @@map("contacts")
 }
 
@@ -666,6 +678,8 @@ model Product {
   creditNoteLines    CreditNoteLine[]
   salesReturnLines   SalesReturnLine[]
   supplierBillLines  SupplierBillLine[]
+  priceListItems     PriceListItem[]
+  posSaleLines       PosSaleLine[]
 
   @@unique([organizationId, id], map: "products_organization_id_id_key")
   @@index([organizationId, isArchived], map: "products_org_archived_idx")
@@ -1397,6 +1411,7 @@ model Quotation {
   convertedSalesOrder SalesOrder?     @relation(fields: [organizationId, convertedSalesOrderId], references: [organizationId, id], onDelete: SetNull)
   createdBy           User            @relation(fields: [createdById], references: [id], onDelete: Restrict)
   lines               QuotationLine[]
+  crmLeads            CrmLead[]
 
   @@unique([organizationId, number], map: "quotations_org_number_key")
   @@unique([organizationId, id], map: "quotations_organization_id_id_key")
@@ -1771,5 +1786,138 @@ model ApprovalRequest {
 
   @@index([organizationId, status, createdAt], map: "approval_requests_org_status_created_idx")
   @@map("approval_requests")
+}
+
+// ---------------------------------------------------------------------------
+// Wave 3: Price Lists, CRM Pipeline, Point of Sale
+// ---------------------------------------------------------------------------
+
+/// Organization-scoped customer pricing tier / price list.
+model PriceList {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(120)
+  description    String   @default("") @db.VarChar(400)
+  isDefault      Boolean  @default(false) @map("is_default")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  items        PriceListItem[]
+  contacts     Contact[]
+
+  @@unique([organizationId, name], map: "price_lists_org_name_key")
+  @@unique([organizationId, id], map: "price_lists_organization_id_id_key")
+  @@index([organizationId, isActive], map: "price_lists_org_active_idx")
+  @@map("price_lists")
+}
+
+/// Volume-break pricing rule for a product inside a price list.
+model PriceListItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  priceListId    String   @map("price_list_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  minQuantity    Decimal  @default(1) @map("min_quantity") @db.Decimal(14, 3)
+  unitPrice      Decimal  @map("unit_price") @db.Decimal(14, 4)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  priceList    PriceList    @relation(fields: [organizationId, priceListId], references: [organizationId, id], onDelete: Cascade)
+  product      Product      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, priceListId, productId, minQuantity], map: "price_list_items_org_list_prod_qty_key")
+  @@index([organizationId, priceListId], map: "price_list_items_org_list_idx")
+  @@index([organizationId, productId], map: "price_list_items_org_product_idx")
+  @@map("price_list_items")
+}
+
+/// Lightweight CRM lead / opportunity pipeline entry.
+model CrmLead {
+  id                   String    @id @default(uuid()) @db.Uuid
+  organizationId       String    @map("organization_id") @db.Uuid
+  /// LD- followed by six digits; unique within the organization.
+  number               String    @db.VarChar(32)
+  title                String    @db.VarChar(160)
+  companyName          String    @default("") @map("company_name") @db.VarChar(160)
+  contactName          String    @map("contact_name") @db.VarChar(120)
+  email                String    @default("") @db.VarChar(255)
+  phone                String    @default("") @db.VarChar(40)
+  /// NEW, QUALIFIED, PROPOSAL, WON or LOST.
+  stage                String    @default("NEW") @db.VarChar(24)
+  expectedValue        Decimal   @default(0) @map("expected_value") @db.Decimal(14, 2)
+  expectedCloseDate    DateTime? @map("expected_close_date") @db.Date
+  notes                String    @default("") @db.VarChar(1000)
+  convertedContactId   String?   @map("converted_contact_id") @db.Uuid
+  convertedQuotationId String?   @map("converted_quotation_id") @db.Uuid
+  version              Int       @default(1)
+  createdById          String    @map("created_by") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  convertedContact   Contact?     @relation(fields: [organizationId, convertedContactId], references: [organizationId, id], onDelete: SetNull)
+  convertedQuotation Quotation?   @relation(fields: [organizationId, convertedQuotationId], references: [organizationId, id], onDelete: SetNull)
+  createdBy          User         @relation("crm_lead_created_by", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, number], map: "crm_leads_org_number_key")
+  @@unique([organizationId, id], map: "crm_leads_organization_id_id_key")
+  @@index([organizationId, stage, createdAt], map: "crm_leads_org_stage_created_idx")
+  @@map("crm_leads")
+}
+
+/// Completed barcode-first Point of Sale counter checkout.
+model PosSale {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  /// POS- followed by six digits; unique within the organization.
+  number         String   @db.VarChar(32)
+  warehouseId    String   @map("warehouse_id") @db.Uuid
+  customerId     String?  @map("customer_id") @db.Uuid
+  /// CASH, CARD, BANK_TRANSFER or SPLIT.
+  paymentMethod  String   @default("CASH") @map("payment_method") @db.VarChar(24)
+  cashTendered   Decimal  @default(0) @map("cash_tendered") @db.Decimal(14, 2)
+  changeDue      Decimal  @default(0) @map("change_due") @db.Decimal(14, 2)
+  subtotal       Decimal  @default(0) @db.Decimal(14, 2)
+  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(14, 2)
+  taxAmount      Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  total          Decimal  @default(0) @db.Decimal(14, 2)
+  notes          String   @default("") @db.VarChar(500)
+  createdById    String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  warehouse    Warehouse     @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  customer     Contact?      @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: SetNull)
+  createdBy    User          @relation("pos_sale_created_by", fields: [createdById], references: [id], onDelete: Restrict)
+  lines        PosSaleLine[]
+
+  @@unique([organizationId, number], map: "pos_sales_org_number_key")
+  @@unique([organizationId, id], map: "pos_sales_organization_id_id_key")
+  @@index([organizationId, createdAt], map: "pos_sales_org_created_idx")
+  @@map("pos_sales")
+}
+
+model PosSaleLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  posSaleId       String   @map("pos_sale_id") @db.Uuid
+  productId       String   @map("product_id") @db.Uuid
+  quantity        Decimal  @db.Decimal(14, 3)
+  unitPrice       Decimal  @map("unit_price") @db.Decimal(14, 4)
+  discountPercent Decimal  @default(0) @map("discount_percent") @db.Decimal(14, 2)
+  taxRateSnapshot Decimal  @default(0) @map("tax_rate_snapshot") @db.Decimal(14, 4)
+  taxAmount       Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  lineTotal       Decimal  @map("line_total") @db.Decimal(14, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  posSale      PosSale      @relation(fields: [organizationId, posSaleId], references: [organizationId, id], onDelete: Cascade)
+  product      Product      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, posSaleId], map: "pos_sale_lines_org_sale_idx")
+  @@map("pos_sale_lines")
 }
 

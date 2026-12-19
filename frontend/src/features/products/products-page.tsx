@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { PRODUCT_PERMISSIONS, PRODUCT_LIST_DEFAULTS } from '@nexuserp/shared';
+import { PRICELIST_PERMISSIONS, PRODUCT_PERMISSIONS, PRODUCT_LIST_DEFAULTS } from '@nexuserp/shared';
 import type { ProductSortField, ProductSortOrder, ProductStatusFilter } from '@nexuserp/shared';
 
 import { PageHeader } from '../../components/shell/page-header';
@@ -57,6 +57,7 @@ export function ProductsPage() {
   const session = useSession();
   const { t } = useTranslation();
   const canWrite = hasPermission(session, PRODUCT_PERMISSIONS.write);
+  const canReadPriceLists = hasPermission(session, PRICELIST_PERMISSIONS.read);
 
   const [searchInput, setSearch] = useState(() => searchParams.get('search') ?? '');
   const search = useDebouncedValue(searchInput);
@@ -193,6 +194,17 @@ export function ProductsPage() {
         title={t('products.list.title')}
         description={t('products.list.description')}
         secondaryActions={[
+          ...(canReadPriceLists
+            ? [
+                <Button
+                  key="priceLists"
+                  variant="secondary"
+                  onClick={() => navigate('/products/price-lists')}
+                >
+                  {t('products.priceLists.openPriceLists')}
+                </Button>,
+              ]
+            : []),
           <Button
             key="scan"
             variant="secondary"

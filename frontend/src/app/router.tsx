@@ -41,6 +41,15 @@ const ProfilePage = lazy(() =>
 const AssistantPage = lazy(() =>
   import('../features/ai/assistant-page').then((m) => ({ default: m.AssistantPage })),
 );
+const PosPage = lazy(() =>
+  import('../features/pos/pos-page').then((m) => ({ default: m.PosPage })),
+);
+const CrmPage = lazy(() =>
+  import('../features/crm/crm-page').then((m) => ({ default: m.CrmPage })),
+);
+const PriceListsPage = lazy(() =>
+  import('../features/products/price-lists-page').then((m) => ({ default: m.PriceListsPage })),
+);
 const OverviewPage = lazy(() =>
   import('../features/overview/dashboard-page').then((m) => ({ default: m.OverviewPage })),
 );
@@ -243,6 +252,7 @@ export const routes: RouteObject[] = [
       ]
     : []),
   { path: '/products', element: shell(<ProductsPage />) },
+  { path: '/products/price-lists', element: shell(<PriceListsPage />) },
   { path: '/products/new', element: shell(<ProductNewPage />) },
   { path: '/products/:id', element: shell(<ProductDetailPage />) },
   { path: '/products/:id/edit', element: shell(<ProductEditPage />) },
@@ -294,6 +304,8 @@ export const routes: RouteObject[] = [
   { path: '/reports/stock-reconciliation', element: shell(<StockReconciliationPage />) },
   { path: '/profile', element: shell(<ProfilePage />) },
   { path: '/assistant', element: shell(<AssistantPage />) },
+  { path: '/pos', element: shell(<PosPage />) },
+  { path: '/crm', element: shell(<CrmPage />) },
   { path: '*', element: <Navigate to="/" replace /> },
 ];
 

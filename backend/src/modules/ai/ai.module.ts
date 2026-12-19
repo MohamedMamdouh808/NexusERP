@@ -9,6 +9,7 @@ import { AiService } from './ai.service';
 import { AiProviderService } from './ai-provider.service';
 import { AiToolsService } from './ai-tools.service';
 import { AiActionsService } from './ai-actions.service';
+import { AiV2Service } from './ai-v2.service';
 
 @Module({
   imports: [
@@ -19,6 +20,6 @@ import { AiActionsService } from './ai-actions.service';
     SalesModule,
   ],
   controllers: [AiController],
-  providers: [AiService, AiProviderService, AiToolsService, AiActionsService],
+  providers: [AiService, AiProviderService, AiToolsService, AiActionsService, AiV2Service],
 })
 export class AiModule {}

@@ -17,9 +17,16 @@ export interface ProviderToolCall {
   readonly extra_content?: unknown;
 }
 
+export type ProviderUserContent =
+  | string
+  | readonly (
+      | { readonly type: 'text'; readonly text: string }
+      | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
+    )[];
+
 export type ProviderChatMessage =
   | { readonly role: 'system'; readonly content: string }
-  | { readonly role: 'user'; readonly content: string }
+  | { readonly role: 'user'; readonly content: ProviderUserContent }
   | {
       readonly role: 'assistant';
       readonly content: string | null;
@@ -145,6 +152,47 @@ export class AiProviderService {
       clearTimeout(timeout);
       params.signal?.removeEventListener('abort', abortListener);
     }
+  }
+
+  /**
+   * Multimodal vision call for supplier bill OCR extraction.
+   * Uses the same OpenAI-compatible chat completions endpoint (Gemini 2.5 Flash supports image_url data URIs).
+   */
+  async extractBillFromImage(imageDataUrl: string): Promise<string> {
+    if (!this.config.aiApiKey) {
+      throw new Error('AI_NOT_CONFIGURED');
+    }
+
+    const prompt = [
+      'Extract supplier bill/invoice details from this image and respond with ONLY valid JSON (no markdown fences, no commentary).',
+      'Schema:',
+      '{',
+      '  "vendorName": "string or empty",',
+      '  "invoiceRef": "string or empty",',
+      '  "billDate": "YYYY-MM-DD or empty",',
+      '  "dueDate": "YYYY-MM-DD or empty",',
+      '  "notes": "string or empty",',
+      '  "lines": [',
+      '    { "description": "string", "quantity": "decimal string", "unitCost": "decimal string", "taxPercent": "decimal string (0 if absent)" }',
+      '  ]',
+      '}',
+      'If a field is unreadable or absent, use empty string (or "0" for taxPercent, "1" for quantity).',
+    ].join('\n');
+
+    const result = await this.completeChat({
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: prompt },
+            { type: 'image_url', image_url: { url: imageDataUrl } },
+          ],
+        },
+      ],
+      tools: [],
+    });
+
+    return result.content;
   }
 
   private async consumeStream(

@@ -188,7 +188,8 @@ export function AiChatPanel({
   }, [conversationId]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (messages.length === 0 && !streamingText && !activeTool) return;
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages.length, streamingText, activeTool]);
 
   const starterKey = starterCategoryForPath(location.pathname);
