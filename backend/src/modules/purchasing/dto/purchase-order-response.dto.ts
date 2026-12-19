@@ -33,6 +33,10 @@ export interface PurchaseOrderLineResponse {
   readonly received: string;
   readonly outstanding: string;
   readonly unitCost: string;
+  readonly discountPercent?: string;
+  readonly taxRateId?: string | null;
+  readonly taxRateSnapshot?: string;
+  readonly taxAmount?: string;
   readonly unitOfMeasure: string;
   readonly lineTotal: string;
 }
@@ -49,6 +53,9 @@ export interface PurchaseOrderResponse {
   readonly expectedDate: string | null;
   readonly notes: string;
   readonly lines: readonly PurchaseOrderLineResponse[];
+  readonly subtotal?: string;
+  readonly discountAmount?: string;
+  readonly taxAmount?: string;
   readonly total: string;
   readonly version: number;
   readonly receipts?: readonly GoodsReceiptDetail[];

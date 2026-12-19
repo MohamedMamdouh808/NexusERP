@@ -22,6 +22,9 @@ const MOVEMENT_TYPE_TONES: Record<MovementType, 'success' | 'warning' | 'info' |
   RECEIPT: 'success',
   SHIPMENT: 'destructive',
   ADJUSTMENT: 'info',
+  TRANSFER_OUT: 'warning',
+  TRANSFER_IN: 'success',
+  RETURN_IN: 'info',
 };
 
 interface MovementRow extends StockMovementRow {
@@ -73,6 +76,9 @@ export function MovementsTab() {
     { value: 'RECEIPT', label: t('inventory.movements.type.RECEIPT') },
     { value: 'SHIPMENT', label: t('inventory.movements.type.SHIPMENT') },
     { value: 'ADJUSTMENT', label: t('inventory.movements.type.ADJUSTMENT') },
+    { value: 'TRANSFER_OUT', label: t('inventory.movements.type.TRANSFER_OUT') },
+    { value: 'TRANSFER_IN', label: t('inventory.movements.type.TRANSFER_IN') },
+    { value: 'RETURN_IN', label: t('inventory.movements.type.RETURN_IN') },
   ];
 
   // The service refuses the range anyway; saying it here keeps the request

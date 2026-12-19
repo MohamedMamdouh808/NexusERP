@@ -5,6 +5,7 @@ import { ContactsModule } from '../contacts/contacts.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { ProductsModule } from '../products/products.module';
+import { TaxesModule } from '../taxes/taxes.module';
 import { SalesController } from './sales.controller';
 import { SalesService } from './sales.service';
 
@@ -18,7 +19,7 @@ import { SalesService } from './sales.service';
  * another module's tables (Constitution Principle VI).
  */
 @Module({
-  imports: [AuditModule, ContactsModule, ProductsModule, InventoryModule, OrganizationsModule],
+  imports: [AuditModule, ContactsModule, ProductsModule, InventoryModule, OrganizationsModule, TaxesModule],
   controllers: [SalesController],
   providers: [SalesService],
   exports: [SalesService],

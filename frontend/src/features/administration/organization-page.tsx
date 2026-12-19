@@ -6,6 +6,7 @@ import { ToastStack, useToasts } from '../../components/ui';
 import type { ToastTone } from '../../components/ui';
 import { GeneralCard } from './general-card';
 import { ModulesCard } from './modules-card';
+import { TaxesCard } from './taxes-card';
 
 /**
  * Organization settings: General and Modules cards (P0-F002).
@@ -34,6 +35,7 @@ export function OrganizationPage() {
       {notice && <p className="settings-notice" role="status">{notice}</p>}
       <GeneralCard onToast={toast} />
       <ModulesCard onToast={toast} />
+      <TaxesCard onToast={toast} />
       <ToastStack toasts={toasts} onDismiss={dismiss} />
     </section>
   );

@@ -150,6 +150,14 @@ model User {
   savedViews SavedView[]
   aiConversations AiConversation[]
   aiProposedActions AiProposedAction[]
+  quotations Quotation[]
+  transfersCreated StockTransfer[] @relation("transfer_created_by")
+  transfersDispatched StockTransfer[] @relation("transfer_dispatched_by")
+  transfersReceived StockTransfer[] @relation("transfer_received_by")
+  creditNotesCreated CreditNote[] @relation("credit_note_created_by")
+  creditNotesIssued CreditNote[] @relation("credit_note_issued_by")
+  salesReturnsCreated SalesReturn[] @relation("sales_return_created_by")
+  salesReturnsReceived SalesReturn[] @relation("sales_return_received_by")
 
   @@map("users")
 }
@@ -204,6 +212,15 @@ model Organization {
   aiConversations AiConversation[]
   aiMessages AiMessage[]
   aiProposedActions AiProposedAction[]
+  taxRates TaxRate[]
+  quotations Quotation[]
+  quotationLines QuotationLine[]
+  stockTransfers StockTransfer[]
+  stockTransferLines StockTransferLine[]
+  creditNotes CreditNote[]
+  creditNoteLines CreditNoteLine[]
+  salesReturns SalesReturn[]
+  salesReturnLines SalesReturnLine[]
   organizationModules OrganizationModule[]
 
   @@map("organizations")
@@ -416,6 +433,10 @@ model Warehouse {
   purchaseOrders PurchaseOrder[]
   salesOrders    SalesOrder[]
   stockReservations StockReservation[]
+  quotations     Quotation[]
+  transfersOut   StockTransfer[] @relation("transfer_source_warehouse")
+  transfersIn    StockTransfer[] @relation("transfer_dest_warehouse")
+  salesReturns   SalesReturn[]
 
   @@unique([organizationId, id], map: "warehouses_organization_id_id_key")
   @@index([organizationId])
@@ -552,6 +573,9 @@ model Contact {
   salesOrders    SalesOrder[]
   invoices       Invoice[]
   payments       Payment[]
+  quotations     Quotation[]
+  creditNotes    CreditNote[]
+  salesReturns   SalesReturn[]
   @@map("contacts")
 }
 
@@ -623,6 +647,10 @@ model Product {
   stockReservations  StockReservation[]
   shipmentLines      ShipmentLine[]
   invoiceLines       InvoiceLine[]
+  quotationLines     QuotationLine[]
+  stockTransferLines StockTransferLine[]
+  creditNoteLines    CreditNoteLine[]
+  salesReturnLines   SalesReturnLine[]
 
   @@unique([organizationId, id], map: "products_organization_id_id_key")
   @@index([organizationId, isArchived], map: "products_org_archived_idx")
@@ -650,7 +678,13 @@ model PurchaseOrder {
   orderDate      DateTime @map("order_date") @db.Date
   expectedDate   DateTime? @map("expected_date") @db.Date
   notes          String   @default("") @db.VarChar(1000)
-  /// The sum of the already-rounded line totals.
+  /// Sum of gross line amounts before discounts and taxes.
+  subtotal       Decimal  @default(0) @db.Decimal(14, 2)
+  /// Total line discounts applied.
+  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(14, 2)
+  /// Total tax applied across lines.
+  taxAmount      Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  /// The sum of the already-rounded net+tax line totals.
   total          Decimal  @default(0) @db.Decimal(14, 2)
   /// Incremented on every successful write; a stale version is refused.
   version        Int      @default(1)
@@ -690,9 +724,15 @@ model PurchaseOrderLine {
   quantityReceived Decimal  @default(0) @map("quantity_received") @db.Decimal(14, 3)
   /// Exact decimal with four places; never negative.
   unitCost         Decimal  @map("unit_cost") @db.Decimal(14, 4)
+  /// Line discount percentage (0-100).
+  discountPercent  Decimal  @default(0) @map("discount_percent") @db.Decimal(14, 2)
+  /// Optional tax rate reference and captured snapshot percentage.
+  taxRateId        String?  @map("tax_rate_id") @db.Uuid
+  taxRateSnapshot  Decimal  @default(0) @map("tax_rate_snapshot") @db.Decimal(14, 4)
+  taxAmount        Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
   /// The product's unit-of-measure abbreviation, captured when the line was entered.
   unitOfMeasure    String   @map("unit_of_measure") @db.VarChar(16)
-  /// Exact decimal with two places; the rounded quantity x unit cost.
+  /// Exact decimal with two places; the rounded net + tax line total.
   lineTotal        Decimal  @map("line_total") @db.Decimal(14, 2)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -782,7 +822,13 @@ model SalesOrder {
   status         String   @default("DRAFT") @db.VarChar(24)
   orderDate      DateTime @map("order_date") @db.Date
   notes          String   @default("") @db.VarChar(1000)
-  /// The sum of the already-rounded line totals.
+  /// Sum of gross line amounts before discounts and taxes.
+  subtotal       Decimal  @default(0) @db.Decimal(14, 2)
+  /// Total line discounts applied.
+  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(14, 2)
+  /// Total tax applied across lines.
+  taxAmount      Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  /// The sum of the already-rounded net+tax line totals.
   total          Decimal  @default(0) @db.Decimal(14, 2)
   /// Incremented on every successful write; a stale version is refused.
   version        Int      @default(1)
@@ -798,6 +844,8 @@ model SalesOrder {
   lines    SalesOrderLine[]
   shipments Shipment[]
   invoices Invoice[]
+  salesReturns SalesReturn[]
+  quotations Quotation[]
 
   @@unique([organizationId, number], map: "sales_orders_organization_id_number_key")
   @@unique([organizationId, id], map: "sales_orders_organization_id_id_key")
@@ -820,7 +868,13 @@ model SalesOrderLine {
   quantity         Decimal  @map("quantity") @db.Decimal(14, 3)
   /// Exact decimal with four places; never negative; defaults to the product's selling price.
   unitPrice        Decimal  @map("unit_price") @db.Decimal(14, 4)
-  /// Exact decimal with two places; the rounded quantity x unit price.
+  /// Line discount percentage (0-100).
+  discountPercent  Decimal  @default(0) @map("discount_percent") @db.Decimal(14, 2)
+  /// Optional tax rate reference and captured snapshot percentage.
+  taxRateId        String?  @map("tax_rate_id") @db.Uuid
+  taxRateSnapshot  Decimal  @default(0) @map("tax_rate_snapshot") @db.Decimal(14, 4)
+  taxAmount        Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  /// Exact decimal with two places; the rounded net + tax line total.
   lineTotal        Decimal  @map("line_total") @db.Decimal(14, 2)
   /// Exact decimal already shipped across partial shipments; shipped + remaining = quantity.
   shippedQuantity  Decimal  @default(0) @map("shipped_quantity") @db.Decimal(14, 3)
@@ -939,6 +993,12 @@ model Invoice {
   status         String    @default("DRAFT") @db.VarChar(24)
   issueDate      DateTime? @map("issue_date") @db.Date
   dueDate        DateTime? @map("due_date") @db.Date
+  /// Sum of gross line amounts before discounts and taxes.
+  subtotal       Decimal   @default(0) @db.Decimal(14, 2)
+  /// Total line discounts applied.
+  discountAmount Decimal   @default(0) @map("discount_amount") @db.Decimal(14, 2)
+  /// Total tax applied across lines.
+  taxAmount      Decimal   @default(0) @map("tax_amount") @db.Decimal(14, 2)
   /// The sum of the already-rounded line totals.
   total          Decimal   @default(0) @db.Decimal(14, 2)
   voidReason     String?   @map("void_reason") @db.VarChar(1000)
@@ -958,6 +1018,8 @@ model Invoice {
 
   lines       InvoiceLine[]
   allocations PaymentAllocation[]
+  creditNotes CreditNote[]
+  salesReturns SalesReturn[]
 
   @@unique([organizationId, id], map: "invoices_organization_id_id_key")
   @@index([organizationId, customerId, createdAt(sort: Desc)], map: "invoices_org_customer_created_idx")
@@ -979,6 +1041,9 @@ model InvoiceLine {
   /// Exact decimal with three places; greater than zero.
   quantity       Decimal  @db.Decimal(14, 3)
   unitPrice      Decimal  @map("unit_price") @db.Decimal(14, 4)
+  discountPercent Decimal @default(0) @map("discount_percent") @db.Decimal(14, 2)
+  taxRateSnapshot Decimal @default(0) @map("tax_rate_snapshot") @db.Decimal(14, 4)
+  taxAmount      Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
   lineTotal      Decimal  @map("line_total") @db.Decimal(14, 2)
   /// Position of the line inside the invoice, copied from the order's line order.
   sequence       Int      @default(0)
@@ -1259,5 +1324,255 @@ model AiProposedAction {
   @@index([organizationId, conversationId, createdAt], map: "ai_proposed_actions_org_conv_idx")
   @@index([organizationId, userId, status], map: "ai_proposed_actions_org_user_status_idx")
   @@map("ai_proposed_actions")
+}
+
+// ---------------------------------------------------------------------------
+// Wave 1: Tax Rates, Sales Quotations, Stock Transfers, Credit Notes & Returns
+// ---------------------------------------------------------------------------
+
+/// Organization-scoped tax rate profile (e.g. VAT 14%, Zero-Rated 0%).
+model TaxRate {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  code           String   @db.VarChar(32)
+  name           String   @db.VarChar(120)
+  /// Percentage 0.0000 - 100.0000 (e.g. 14.0000 = 14%).
+  rate           Decimal  @db.Decimal(14, 4)
+  isDefault      Boolean  @default(false) @map("is_default")
+  isActive       Boolean  @default(true) @map("is_active")
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, code], map: "tax_rates_org_code_key")
+  @@unique([organizationId, id], map: "tax_rates_organization_id_id_key")
+  @@index([organizationId, isActive], map: "tax_rates_org_active_idx")
+  @@map("tax_rates")
+}
+
+/// Customer quotation (estimate) convertible 1-click into a draft SalesOrder.
+model Quotation {
+  id                    String    @id @default(uuid()) @db.Uuid
+  organizationId        String    @map("organization_id") @db.Uuid
+  /// QT- followed by six digits; unique within the organization.
+  number                String    @db.VarChar(32)
+  customerId            String    @map("customer_id") @db.Uuid
+  warehouseId           String    @map("warehouse_id") @db.Uuid
+  /// DRAFT, SENT, ACCEPTED, REJECTED, EXPIRED or CONVERTED.
+  status                String    @default("DRAFT") @db.VarChar(24)
+  quoteDate             DateTime  @map("quote_date") @db.Date
+  validUntil            DateTime? @map("valid_until") @db.Date
+  notes                 String    @default("") @db.VarChar(1000)
+  subtotal              Decimal   @default(0) @db.Decimal(14, 2)
+  discountAmount        Decimal   @default(0) @map("discount_amount") @db.Decimal(14, 2)
+  taxAmount             Decimal   @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  total                 Decimal   @default(0) @db.Decimal(14, 2)
+  convertedSalesOrderId String?   @map("converted_sales_order_id") @db.Uuid
+  version               Int       @default(1)
+  createdById           String    @map("created_by") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization        Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  customer            Contact         @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  warehouse           Warehouse       @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  convertedSalesOrder SalesOrder?     @relation(fields: [organizationId, convertedSalesOrderId], references: [organizationId, id], onDelete: SetNull)
+  createdBy           User            @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  lines               QuotationLine[]
+
+  @@unique([organizationId, number], map: "quotations_org_number_key")
+  @@unique([organizationId, id], map: "quotations_organization_id_id_key")
+  @@index([organizationId, status, quoteDate], map: "quotations_org_status_date_idx")
+  @@index([organizationId, customerId], map: "quotations_org_customer_idx")
+  @@map("quotations")
+}
+
+model QuotationLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  quotationId     String   @map("quotation_id") @db.Uuid
+  productId       String   @map("product_id") @db.Uuid
+  quantity        Decimal  @db.Decimal(14, 3)
+  unitPrice       Decimal  @map("unit_price") @db.Decimal(14, 4)
+  discountPercent Decimal  @default(0) @map("discount_percent") @db.Decimal(14, 2)
+  taxRateId       String?  @map("tax_rate_id") @db.Uuid
+  taxRateSnapshot Decimal  @default(0) @map("tax_rate_snapshot") @db.Decimal(14, 4)
+  taxAmount       Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  lineTotal       Decimal  @map("line_total") @db.Decimal(14, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  quotation    Quotation    @relation(fields: [organizationId, quotationId], references: [organizationId, id], onDelete: Cascade)
+  product      Product      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, quotationId, productId], map: "quotation_lines_org_quote_product_key")
+  @@index([organizationId, quotationId], map: "quotation_lines_org_quote_idx")
+  @@map("quotation_lines")
+}
+
+/// First-class inter-warehouse stock transfer (DRAFT -> IN_TRANSIT -> RECEIVED / CANCELLED).
+model StockTransfer {
+  id                     String    @id @default(uuid()) @db.Uuid
+  organizationId         String    @map("organization_id") @db.Uuid
+  /// TR- followed by six digits; unique within the organization.
+  number                 String    @db.VarChar(32)
+  sourceWarehouseId      String    @map("source_warehouse_id") @db.Uuid
+  destinationWarehouseId String    @map("destination_warehouse_id") @db.Uuid
+  /// DRAFT, IN_TRANSIT, RECEIVED or CANCELLED.
+  status                 String    @default("DRAFT") @db.VarChar(24)
+  notes                  String    @default("") @db.VarChar(500)
+  dispatchedAt           DateTime? @map("dispatched_at") @db.Timestamptz(6)
+  dispatchedById         String?   @map("dispatched_by") @db.Uuid
+  receivedAt             DateTime? @map("received_at") @db.Timestamptz(6)
+  receivedById           String?   @map("received_by") @db.Uuid
+  version                Int       @default(1)
+  createdById            String    @map("created_by") @db.Uuid
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization         Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sourceWarehouse      Warehouse           @relation("transfer_source_warehouse", fields: [organizationId, sourceWarehouseId], references: [organizationId, id], onDelete: Restrict)
+  destinationWarehouse Warehouse           @relation("transfer_dest_warehouse", fields: [organizationId, destinationWarehouseId], references: [organizationId, id], onDelete: Restrict)
+  createdBy            User                @relation("transfer_created_by", fields: [createdById], references: [id], onDelete: Restrict)
+  dispatchedBy         User?               @relation("transfer_dispatched_by", fields: [dispatchedById], references: [id], onDelete: SetNull)
+  receivedBy           User?               @relation("transfer_received_by", fields: [receivedById], references: [id], onDelete: SetNull)
+  lines                StockTransferLine[]
+
+  @@unique([organizationId, number], map: "stock_transfers_org_number_key")
+  @@unique([organizationId, id], map: "stock_transfers_organization_id_id_key")
+  @@index([organizationId, status, createdAt], map: "stock_transfers_org_status_created_idx")
+  @@map("stock_transfers")
+}
+
+model StockTransferLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  stockTransferId String   @map("stock_transfer_id") @db.Uuid
+  productId       String   @map("product_id") @db.Uuid
+  quantity        Decimal  @db.Decimal(14, 3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization  Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  stockTransfer StockTransfer @relation(fields: [organizationId, stockTransferId], references: [organizationId, id], onDelete: Cascade)
+  product       Product       @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, stockTransferId, productId], map: "stock_transfer_lines_org_transfer_product_key")
+  @@index([organizationId, stockTransferId], map: "stock_transfer_lines_org_transfer_idx")
+  @@map("stock_transfer_lines")
+}
+
+/// Customer return authorization (RMA) restocking into a warehouse via RETURN_IN.
+model SalesReturn {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  /// RMA- followed by six digits; unique within the organization.
+  number         String    @db.VarChar(32)
+  salesOrderId   String    @map("sales_order_id") @db.Uuid
+  invoiceId      String?   @map("invoice_id") @db.Uuid
+  customerId     String    @map("customer_id") @db.Uuid
+  warehouseId    String    @map("warehouse_id") @db.Uuid
+  /// DRAFT, RECEIVED or CANCELLED.
+  status         String    @default("DRAFT") @db.VarChar(24)
+  reason         String    @db.VarChar(1000)
+  notes          String    @default("") @db.VarChar(1000)
+  receivedAt     DateTime? @map("received_at") @db.Timestamptz(6)
+  receivedById   String?   @map("received_by") @db.Uuid
+  version        Int       @default(1)
+  createdById    String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  salesOrder   SalesOrder        @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Restrict)
+  invoice      Invoice?          @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: SetNull)
+  customer     Contact           @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  warehouse    Warehouse         @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  createdBy    User              @relation("sales_return_created_by", fields: [createdById], references: [id], onDelete: Restrict)
+  receivedBy   User?             @relation("sales_return_received_by", fields: [receivedById], references: [id], onDelete: SetNull)
+  lines        SalesReturnLine[]
+  creditNotes  CreditNote[]
+
+  @@unique([organizationId, number], map: "sales_returns_org_number_key")
+  @@unique([organizationId, id], map: "sales_returns_organization_id_id_key")
+  @@index([organizationId, status, createdAt], map: "sales_returns_org_status_created_idx")
+  @@map("sales_returns")
+}
+
+model SalesReturnLine {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  salesReturnId  String   @map("sales_return_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  quantity       Decimal  @db.Decimal(14, 3)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  salesReturn  SalesReturn  @relation(fields: [organizationId, salesReturnId], references: [organizationId, id], onDelete: Cascade)
+  product      Product      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, salesReturnId, productId], map: "sales_return_lines_org_return_product_key")
+  @@index([organizationId, salesReturnId], map: "sales_return_lines_org_return_idx")
+  @@map("sales_return_lines")
+}
+
+/// Customer credit note linked to an issued invoice; reduces balance in invoice_balances view.
+model CreditNote {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  /// CN- followed by six digits; unique within the organization.
+  number         String    @db.VarChar(32)
+  invoiceId      String    @map("invoice_id") @db.Uuid
+  customerId     String    @map("customer_id") @db.Uuid
+  salesReturnId  String?   @map("sales_return_id") @db.Uuid
+  /// DRAFT or ISSUED.
+  status         String    @default("DRAFT") @db.VarChar(24)
+  reason         String    @db.VarChar(1000)
+  issueDate      DateTime? @map("issue_date") @db.Date
+  subtotal       Decimal   @default(0) @db.Decimal(14, 2)
+  taxAmount      Decimal   @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  total          Decimal   @default(0) @db.Decimal(14, 2)
+  version        Int       @default(1)
+  createdById    String    @map("created_by") @db.Uuid
+  issuedById     String?   @map("issued_by") @db.Uuid
+  issuedAt       DateTime? @map("issued_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invoice      Invoice          @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  customer     Contact          @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  salesReturn  SalesReturn?     @relation(fields: [organizationId, salesReturnId], references: [organizationId, id], onDelete: SetNull)
+  createdBy    User             @relation("credit_note_created_by", fields: [createdById], references: [id], onDelete: Restrict)
+  issuedBy     User?            @relation("credit_note_issued_by", fields: [issuedById], references: [id], onDelete: SetNull)
+  lines        CreditNoteLine[]
+
+  @@unique([organizationId, number], map: "credit_notes_org_number_key")
+  @@unique([organizationId, id], map: "credit_notes_organization_id_id_key")
+  @@index([organizationId, invoiceId], map: "credit_notes_org_invoice_idx")
+  @@index([organizationId, status], map: "credit_notes_org_status_idx")
+  @@map("credit_notes")
+}
+
+model CreditNoteLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  creditNoteId    String   @map("credit_note_id") @db.Uuid
+  productId       String   @map("product_id") @db.Uuid
+  quantity        Decimal  @db.Decimal(14, 3)
+  unitPrice       Decimal  @map("unit_price") @db.Decimal(14, 4)
+  taxRateSnapshot Decimal  @default(0) @map("tax_rate_snapshot") @db.Decimal(14, 4)
+  taxAmount       Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  lineTotal       Decimal  @map("line_total") @db.Decimal(14, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  creditNote   CreditNote   @relation(fields: [organizationId, creditNoteId], references: [organizationId, id], onDelete: Cascade)
+  product      Product      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, creditNoteId, productId], map: "credit_note_lines_org_cn_product_key")
+  @@index([organizationId, creditNoteId], map: "credit_note_lines_org_cn_idx")
+  @@map("credit_note_lines")
 }
 

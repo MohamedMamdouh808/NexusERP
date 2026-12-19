@@ -18,6 +18,9 @@ export interface InvoiceLineResponse {
   readonly productName: string;
   readonly quantity: string;
   readonly unitPrice: string;
+  readonly discountPercent?: string;
+  readonly taxRateSnapshot?: string;
+  readonly taxAmount?: string;
   readonly lineTotal: string;
 }
 
@@ -47,9 +50,14 @@ export interface InvoiceDetailResponse {
   /** null on a DRAFT until one is set; carried into the issue. */
   readonly dueDate: string | null;
   readonly lines: readonly InvoiceLineResponse[];
+  readonly subtotal?: string;
+  readonly discountAmount?: string;
+  readonly taxAmount?: string;
   readonly total: string;
   /** Sum of allocations of payments with no reversal; '0.00' when none. */
   readonly paid: string;
+  /** Sum of ISSUED credit notes applied to this invoice; '0.00' when none. */
+  readonly credited?: string;
   readonly balance: string;
   readonly isOverdue: boolean;
   readonly voidReason: string | null;

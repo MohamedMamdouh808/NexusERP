@@ -18,13 +18,20 @@ import type { SessionRequest } from '../auth/guards/session.guard';
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { AppException } from '../../common/errors/all-exceptions.filter';
-import { ERROR_CODES } from '@nexuserp/shared';
+import {
+  createCreditNoteSchema,
+  ERROR_CODES,
+  listCreditNotesSchema,
+  type CreateCreditNoteInput,
+  type ListCreditNotesInput,
+} from '@nexuserp/shared';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation-pipe';
 import { requireOrganizationId, requireUserId } from '../../common/logging/request-context';
 import { InvoicingModule } from '../../common/guards/invoicing-module.guard';
 import { ModuleGuard } from '../../common/guards/module.guard';
 import { InvoicingService } from './invoicing.service';
+import { CreditNotesService } from './credit-notes.service';
 import { InvoicePdfService } from './invoice-pdf.service';
 import type { Response } from 'express';
 import { createInvoiceSchema, type CreateInvoiceDto } from './dto/create-invoice.dto';
@@ -62,6 +69,7 @@ export class InvoicingController {
   constructor(
     private readonly service: InvoicingService,
     private readonly invoicePdf: InvoicePdfService,
+    private readonly creditNotes: CreditNotesService,
   ) {}
 
   @Post('sales-orders/:id/invoices')
@@ -389,5 +397,36 @@ export class InvoicingController {
       body,
       idempotencyKey,
     );
+  }
+
+  // ---- Customer credit notes ----
+
+  @Get('credit-notes')
+  @InvoicingModule()
+  @RequirePermission('credits.read')
+  @ApiOperation({ summary: 'List customer credit notes' })
+  async listCreditNotes(
+    @Query(new ZodValidationPipe(listCreditNotesSchema, 'query')) query: ListCreditNotesInput,
+  ) {
+    return this.creditNotes.list(requireOrganizationId(), query);
+  }
+
+  @Get('credit-notes/:id')
+  @InvoicingModule()
+  @RequirePermission('credits.read')
+  @ApiOperation({ summary: 'Get credit note detail' })
+  async getCreditNote(@Param('id', ParseUUIDPipe) id: string) {
+    return this.creditNotes.getById(requireOrganizationId(), id);
+  }
+
+  @Post('credit-notes')
+  @HttpCode(HttpStatus.CREATED)
+  @InvoicingModule()
+  @RequirePermission('credits.issue')
+  @ApiOperation({ summary: 'Create and optionally issue a customer credit note against an invoice' })
+  async createCreditNote(
+    @Body(new ZodValidationPipe(createCreditNoteSchema)) body: CreateCreditNoteInput,
+  ) {
+    return this.creditNotes.create(requireOrganizationId(), requireUserId(), body);
   }
 }

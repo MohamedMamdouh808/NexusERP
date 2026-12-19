@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client';
 import { AUDIT_ACTIONS, ERROR_CODES } from '@nexuserp/shared';
 
 import { AppException } from '../../common/errors/all-exceptions.filter';
+import { computePricedLine, sumDocumentTotals } from '../../common/money/line-pricing';
+import { TaxesService } from '../taxes/taxes.service';
 import { TransactionService, type TransactionClient } from '../../platform/transaction/transaction.service';
 import { IdempotencyService } from '../../platform/idempotency/idempotency.service';
 import { AuditService } from '../audit/audit.service';
@@ -57,6 +59,7 @@ export class PurchasingService {
     private readonly products: ProductsService,
     private readonly inventory: InventoryService,
     private readonly organizationLock: OrganizationLockService,
+    private readonly taxes: TaxesService,
   ) {}
 
   // ---------------------------------------------------------------------
@@ -95,6 +98,7 @@ export class PurchasingService {
       );
 
       const lines = await this.buildLines(tx, organizationId, dto.lines);
+      const totals = sumDocumentTotals(lines.map((line) => line.priced));
 
       const number = await allocatePurchasingNumber(tx, organizationId, 'purchase_order');
 
@@ -111,7 +115,10 @@ export class PurchasingService {
               ? null
               : new Date(`${dto.expectedDate}T00:00:00.000Z`),
           notes: dto.notes ?? '',
-          total: sumMoney(lines.map((line) => line.lineTotal)),
+          subtotal: totals.subtotal,
+          discountAmount: totals.discountAmount,
+          taxAmount: totals.taxAmount,
+          total: totals.total,
           version: 1,
           createdById: userId,
         },
@@ -126,6 +133,10 @@ export class PurchasingService {
             quantityOrdered: line.quantity,
             quantityReceived: new Prisma.Decimal(0),
             unitCost: line.unitCost,
+            discountPercent: line.discountPercent,
+            taxRateId: line.taxRateId,
+            taxRateSnapshot: line.taxRateSnapshot,
+            taxAmount: line.taxAmount,
             unitOfMeasure: line.unitOfMeasure,
             lineTotal: line.lineTotal,
           })),
@@ -187,6 +198,7 @@ export class PurchasingService {
       );
 
       const lines = await this.buildLines(tx, organizationId, dto.lines);
+      const totals = sumDocumentTotals(lines.map((line) => line.priced));
 
       // A draft has no receipts, so its lines can be replaced outright.
       await tx.purchaseOrderLine.deleteMany({
@@ -201,6 +213,10 @@ export class PurchasingService {
             quantityOrdered: line.quantity,
             quantityReceived: new Prisma.Decimal(0),
             unitCost: line.unitCost,
+            discountPercent: line.discountPercent,
+            taxRateId: line.taxRateId,
+            taxRateSnapshot: line.taxRateSnapshot,
+            taxAmount: line.taxAmount,
             unitOfMeasure: line.unitOfMeasure,
             lineTotal: line.lineTotal,
           })),
@@ -218,7 +234,10 @@ export class PurchasingService {
               ? null
               : new Date(`${dto.expectedDate}T00:00:00.000Z`),
           notes: dto.notes ?? '',
-          total: sumMoney(lines.map((line) => line.lineTotal)),
+          subtotal: totals.subtotal,
+          discountAmount: totals.discountAmount,
+          taxAmount: totals.taxAmount,
+          total: totals.total,
           version: { increment: 1 },
         },
       });
@@ -1068,6 +1087,10 @@ export class PurchasingService {
         quantityOrdered: Prisma.Decimal;
         quantityReceived: Prisma.Decimal;
         unitCost: Prisma.Decimal;
+        discountPercent: Prisma.Decimal;
+        taxRateId: string | null;
+        taxRateSnapshot: Prisma.Decimal;
+        taxAmount: Prisma.Decimal;
         unitOfMeasure: string;
         lineTotal: Prisma.Decimal;
       }[]
@@ -1080,6 +1103,10 @@ export class PurchasingService {
         l."quantity_ordered" AS "quantityOrdered",
         l."quantity_received" AS "quantityReceived",
         l."unit_cost" AS "unitCost",
+        l."discount_percent" AS "discountPercent",
+        l."tax_rate_id"::text AS "taxRateId",
+        l."tax_rate_snapshot" AS "taxRateSnapshot",
+        l."tax_amount" AS "taxAmount",
         l."unit_of_measure" AS "unitOfMeasure",
         l."line_total" AS "lineTotal"
       FROM "purchase_order_lines" l
@@ -1222,14 +1249,25 @@ export class PurchasingService {
   private async buildLines(
     tx: TransactionClient,
     organizationId: string,
-    inputs: readonly { productId: string; quantity: string; unitCost: string }[],
+    inputs: readonly {
+      productId: string;
+      quantity: string;
+      unitCost: string;
+      discountPercent?: string;
+      taxRateId?: string | null;
+    }[],
   ): Promise<
     {
       productId: string;
       quantity: Prisma.Decimal;
       unitCost: Prisma.Decimal;
+      discountPercent: Prisma.Decimal;
+      taxRateId: string | null;
+      taxRateSnapshot: Prisma.Decimal;
+      taxAmount: Prisma.Decimal;
       unitOfMeasure: string;
       lineTotal: Prisma.Decimal;
+      priced: ReturnType<typeof computePricedLine>;
     }[]
   > {
     const seen = new Set<string>();
@@ -1250,25 +1288,41 @@ export class PurchasingService {
       seen.add(input.productId);
     }
 
-    const products = await this.products.assertSelectableForOrder(
-      tx,
-      organizationId,
-      inputs.map((input) => input.productId),
-    );
+    const [products, rateMap] = await Promise.all([
+      this.products.assertSelectableForOrder(
+        tx,
+        organizationId,
+        inputs.map((input) => input.productId),
+      ),
+      this.taxes.resolveRatesMap(
+        tx,
+        organizationId,
+        inputs.map((input) => input.taxRateId),
+      ),
+    ]);
     const byId = new Map(products.map((product) => [product.id, product]));
 
     return inputs.map((input) => {
       const product = byId.get(input.productId);
-      const quantity = new Prisma.Decimal(input.quantity);
-      const unitCost = new Prisma.Decimal(input.unitCost);
-      const lineTotal = quantity.mul(unitCost).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+      const taxRatePercent = input.taxRateId ? rateMap.get(input.taxRateId) ?? null : null;
+      const priced = computePricedLine({
+        quantity: input.quantity,
+        unitPrice: input.unitCost,
+        discountPercent: input.discountPercent ?? '0',
+        taxRatePercent,
+      });
 
       return {
         productId: input.productId,
-        quantity,
-        unitCost,
+        quantity: priced.quantity,
+        unitCost: priced.unitPrice,
+        discountPercent: priced.discountPercent,
+        taxRateId: input.taxRateId ?? null,
+        taxRateSnapshot: priced.taxRatePercent,
+        taxAmount: priced.taxAmount,
         unitOfMeasure: product?.unitOfMeasure ?? '',
-        lineTotal,
+        lineTotal: priced.lineTotal,
+        priced,
       };
     });
   }
@@ -1284,6 +1338,9 @@ export class PurchasingService {
       orderDate: Date;
       expectedDate: Date | null;
       notes: string;
+      subtotal?: Prisma.Decimal;
+      discountAmount?: Prisma.Decimal;
+      taxAmount?: Prisma.Decimal;
       total: Prisma.Decimal;
       version: number;
     },
@@ -1295,6 +1352,10 @@ export class PurchasingService {
       quantityOrdered: Prisma.Decimal;
       quantityReceived: Prisma.Decimal;
       unitCost: Prisma.Decimal;
+      discountPercent: Prisma.Decimal;
+      taxRateId: string | null;
+      taxRateSnapshot: Prisma.Decimal;
+      taxAmount: Prisma.Decimal;
       unitOfMeasure: string;
       lineTotal: Prisma.Decimal;
     }[],
@@ -1313,6 +1374,9 @@ export class PurchasingService {
       expectedDate: order.expectedDate === null ? null : toDateString(order.expectedDate),
       notes: order.notes,
       lines: lines.map((line) => this.lineResponse(line)),
+      subtotal: (order.subtotal ?? order.total).toFixed(2),
+      discountAmount: (order.discountAmount ?? new Prisma.Decimal(0)).toFixed(2),
+      taxAmount: (order.taxAmount ?? new Prisma.Decimal(0)).toFixed(2),
       total: order.total.toFixed(2),
       version: order.version,
     };
@@ -1327,6 +1391,10 @@ export class PurchasingService {
     quantityOrdered: Prisma.Decimal;
     quantityReceived: Prisma.Decimal;
     unitCost: Prisma.Decimal;
+    discountPercent: Prisma.Decimal;
+    taxRateId: string | null;
+    taxRateSnapshot: Prisma.Decimal;
+    taxAmount: Prisma.Decimal;
     unitOfMeasure: string;
     lineTotal: Prisma.Decimal;
   }): PurchaseOrderLineResponse {
@@ -1340,15 +1408,14 @@ export class PurchasingService {
       received: line.quantityReceived.toFixed(3),
       outstanding: outstanding.toFixed(3),
       unitCost: line.unitCost.toFixed(4),
+      discountPercent: line.discountPercent.toFixed(2),
+      taxRateId: line.taxRateId,
+      taxRateSnapshot: line.taxRateSnapshot.toFixed(2),
+      taxAmount: line.taxAmount.toFixed(2),
       unitOfMeasure: line.unitOfMeasure,
       lineTotal: line.lineTotal.toFixed(2),
     };
   }
-}
-
-/** The sum of already-rounded line totals. Never a re-rounded product. */
-function sumMoney(values: readonly Prisma.Decimal[]): Prisma.Decimal {
-  return values.reduce((total, value) => total.plus(value), new Prisma.Decimal(0));
 }
 
 /** A search term is matched literally: the wildcards are escaped. */

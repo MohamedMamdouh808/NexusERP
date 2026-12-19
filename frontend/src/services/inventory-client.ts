@@ -103,7 +103,13 @@ export interface StockBalanceListResponse {
   readonly lowStockCount: number;
 }
 
-export type MovementType = 'RECEIPT' | 'SHIPMENT' | 'ADJUSTMENT';
+export type MovementType =
+  | 'RECEIPT'
+  | 'SHIPMENT'
+  | 'ADJUSTMENT'
+  | 'TRANSFER_OUT'
+  | 'TRANSFER_IN'
+  | 'RETURN_IN';
 
 export type MovementSortField = 'createdAt' | 'product' | 'warehouse' | 'quantity';
 

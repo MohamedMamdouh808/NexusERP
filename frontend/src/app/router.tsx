@@ -99,6 +99,12 @@ const SalesOrderEditPage = lazy(() =>
 const SalesOrderDetailPage = lazy(() =>
   import('../features/sales/order-detail-page').then((m) => ({ default: m.OrderDetailPage })),
 );
+const QuoteNewPage = lazy(() =>
+  import('../features/sales/quote-new-page').then((m) => ({ default: m.QuoteNewPage })),
+);
+const QuoteDetailPage = lazy(() =>
+  import('../features/sales/quote-detail-page').then((m) => ({ default: m.QuoteDetailPage })),
+);
 const InvoicingPage = lazy(() =>
   import('../features/invoicing/invoicing-page').then((m) => ({ default: m.InvoicingPage })),
 );
@@ -243,6 +249,7 @@ export const routes: RouteObject[] = [
   { path: '/contacts/:id/edit', element: shell(<ContactEditPage />) },
   { path: '/inventory', element: shell(<InventoryPage />) },
   { path: '/inventory/movements', element: shell(<InventoryPage />) },
+  { path: '/inventory/transfers', element: shell(<InventoryPage />) },
   { path: '/inventory/warehouses', element: shell(<InventoryPage />) },
   { path: '/purchasing', element: shell(<PurchasingPage />) },
   { path: '/purchasing/receipts', element: shell(<PurchasingPage />) },
@@ -252,11 +259,16 @@ export const routes: RouteObject[] = [
   // Sales routes. The static paths are declared BEFORE the /sales/:id route,
   // so /sales/new and /sales/shipments match exactly rather than as an id.
   { path: '/sales', element: shell(<SalesPage />) },
+  { path: '/sales/quotes', element: shell(<SalesPage />) },
+  { path: '/sales/quotes/new', element: shell(<QuoteNewPage />) },
+  { path: '/sales/quotes/:id', element: shell(<QuoteDetailPage />) },
   { path: '/sales/shipments', element: shell(<SalesPage />) },
+  { path: '/sales/returns', element: shell(<SalesPage />) },
   { path: '/sales/new', element: shell(<SalesOrderNewPage />) },
   { path: '/sales/:id', element: shell(<SalesOrderDetailPage />) },
   { path: '/sales/:id/edit', element: shell(<SalesOrderEditPage />) },
   { path: '/invoicing', element: shell(<InvoicingPage />) },
+  { path: '/invoicing/credit-notes', element: shell(<InvoicingPage />) },
   { path: '/invoicing/payments', element: shell(<InvoicingPage />) },
   { path: '/invoicing/payments/new', element: shell(<PaymentFormPage />) },
   { path: '/invoicing/payments/:id', element: shell(<PaymentDetailPage />) },

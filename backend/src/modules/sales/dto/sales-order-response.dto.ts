@@ -13,6 +13,10 @@ export interface SalesOrderLineResponse {
   readonly productName: string;
   readonly quantity: string;
   readonly unitPrice: string;
+  readonly discountPercent?: string;
+  readonly taxRateId?: string | null;
+  readonly taxRateSnapshot?: string;
+  readonly taxAmount?: string;
   readonly lineTotal: string;
 }
 
@@ -27,6 +31,9 @@ export interface SalesOrderResponse {
   readonly orderDate: string;
   readonly notes: string;
   readonly lines: readonly SalesOrderLineResponse[];
+  readonly subtotal?: string;
+  readonly discountAmount?: string;
+  readonly taxAmount?: string;
   readonly total: string;
   readonly version: number;
 }

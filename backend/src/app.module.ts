@@ -23,6 +23,9 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SavedViewsModule } from './modules/saved-views/saved-views.module';
 import { AiModule } from './modules/ai/ai.module';
+import { TaxesModule } from './modules/taxes/taxes.module';
+import { QuotesModule } from './modules/quotes/quotes.module';
+import { ReturnsModule } from './modules/returns/returns.module';
 
 /**
  * The application root.
@@ -58,6 +61,9 @@ import { AiModule } from './modules/ai/ai.module';
     NotificationsModule,
     SavedViewsModule,
     AiModule,
+    TaxesModule,
+    QuotesModule,
+    ReturnsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

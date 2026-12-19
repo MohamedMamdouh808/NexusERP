@@ -7,6 +7,7 @@ import { PRODUCTS_USAGE_HOOK } from '../products/products-usage.hook';
 import { PurchasingUsageModule } from '../purchasing/purchasing-usage.module';
 import { InventoryController } from './inventory.controller';
 import { InventoryService } from './inventory.service';
+import { StockTransfersService } from './stock-transfers.service';
 import { LowStockRule } from './low-stock.rule';
 import { InventoryProductsUsageProvider } from './products-usage.provider';
 
@@ -25,6 +26,7 @@ import { InventoryProductsUsageProvider } from './products-usage.provider';
   controllers: [InventoryController],
   providers: [
     InventoryService,
+    StockTransfersService,
     LowStockRule,
     ModuleGuard,
     {
@@ -32,6 +34,6 @@ import { InventoryProductsUsageProvider } from './products-usage.provider';
       useClass: InventoryProductsUsageProvider,
     },
   ],
-  exports: [InventoryService, LowStockRule, PRODUCTS_USAGE_HOOK],
+  exports: [InventoryService, StockTransfersService, LowStockRule, PRODUCTS_USAGE_HOOK],
 })
 export class InventoryModule {}

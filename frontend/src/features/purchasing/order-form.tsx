@@ -6,9 +6,16 @@ import { useNavigate } from 'react-router-dom';
 import { Button, Input, LineItemsEditor, Select, Textarea, ToastStack, useToasts } from '../../components/ui';
 import { QuickScanModal, useHardwareScanner } from '../../components/codes';
 import { getProductByCode, type Product } from '../../services/products-client';
-import { parseScannedCode } from '@nexuserp/shared';
+import { parseScannedCode, TAX_PERMISSIONS } from '@nexuserp/shared';
 import type { LineField, LineEditorLine } from '../../components/ui';
-import { addQuantities, compareQuantities, multiplyQuantities } from '../../lib/quantity';
+import {
+  addQuantities,
+  compareQuantities,
+  computePricedLineClient,
+  sumDocumentTotalsClient,
+} from '../../lib/quantity';
+import { hasPermission, useSession } from '../../services/auth-session';
+import { useTaxRates } from '../taxes/use-taxes';
 import { useCreatePurchaseOrder, useUpdatePurchaseOrder } from './use-purchasing';
 import { useContacts } from '../contacts/use-contacts';
 import { useProducts } from '../products/use-products';
@@ -35,11 +42,14 @@ export interface OrderFormProps {
 
 const QUANTITY_PATTERN = /^\d+(\.\d{1,3})?$/;
 const COST_PATTERN = /^\d+(\.\d{1,4})?$/;
+const PERCENT_PATTERN = /^\d+(\.\d{1,2})?$/;
 
 interface LineForm {
   readonly productId: string;
   readonly quantity: string;
   readonly unitCost: string;
+  readonly discountPercent: string;
+  readonly taxRateId: string;
 }
 
 interface FormState {
@@ -53,7 +63,13 @@ interface FormState {
 
 /** The internal line state, in the neutral shape the shared editor consumes. */
 function asLineEditorLine(line: LineForm): LineEditorLine {
-  return { productId: line.productId, quantity: line.quantity, price: line.unitCost };
+  return {
+    productId: line.productId,
+    quantity: line.quantity,
+    price: line.unitCost,
+    discountPercent: line.discountPercent,
+    taxRateId: line.taxRateId || null,
+  };
 }
 
 export function OrderForm({ order, submitLabel }: OrderFormProps) {
@@ -74,8 +90,26 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
             productId: line.productId,
             quantity: line.quantity,
             unitCost: line.unitCost,
+            discountPercent: line.discountPercent ?? '0',
+            taxRateId: line.taxRateId ?? '',
           })),
         },
+  );
+  const session = useSession();
+  const canReadTaxes = hasPermission(session, TAX_PERMISSIONS.read);
+  const { data: taxRatesData } = useTaxRates(true, canReadTaxes);
+  const taxRates = useMemo(() => taxRatesData ?? [], [taxRatesData]);
+  const taxRateById = useMemo(
+    () => new Map(taxRates.map((rate) => [rate.id, rate.rate])),
+    [taxRates],
+  );
+  const taxRateOptions = useMemo(
+    () => taxRates.map((rate) => ({ value: rate.id, label: `${rate.code} (${rate.rate}%)` })),
+    [taxRates],
+  );
+  const defaultTaxRateId = useMemo(
+    () => taxRates.find((rate) => rate.isDefault)?.id ?? '',
+    [taxRates],
   );
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
@@ -103,7 +137,13 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
         ...prev,
         lines: [
           ...prev.lines,
-          { productId: product.id, quantity: '1', unitCost: product.purchasePrice },
+          {
+            productId: product.id,
+            quantity: '1',
+            unitCost: product.purchasePrice,
+            discountPercent: '0',
+            taxRateId: defaultTaxRateId,
+          },
         ],
       };
     });
@@ -157,7 +197,12 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
   }
 
   function addLine() {
-    changeForm({ lines: [...form.lines, { productId: '', quantity: '', unitCost: '' }] });
+    changeForm({
+      lines: [
+        ...form.lines,
+        { productId: '', quantity: '', unitCost: '', discountPercent: '0', taxRateId: defaultTaxRateId },
+      ],
+    });
   }
 
   function removeLine(index: number) {
@@ -185,7 +230,7 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
       return undefined;
     }
 
-    const match = /^lines\.(\d+)\.(productId|quantity|unitCost)$/.exec(field);
+    const match = /^lines\.(\d+)\.(productId|quantity|unitCost|discountPercent)$/.exec(field);
     if (match === null) return undefined;
 
     const index = Number.parseInt(match[1], 10);
@@ -199,6 +244,14 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
       if (line.quantity === '') return t('purchasing.form.quantityRequired');
       if (!QUANTITY_PATTERN.test(line.quantity)) return t('purchasing.form.quantityDecimals');
       if (compareQuantities(line.quantity, '0.000') <= 0) return t('purchasing.form.quantityPositive');
+      return undefined;
+    }
+    if (match[2] === 'discountPercent') {
+      const value = line.discountPercent.trim();
+      if (value === '') return undefined;
+      if (!PERCENT_PATTERN.test(value) || Number(value) < 0 || Number(value) > 100) {
+        return t('ui.lineItems.discountInvalid');
+      }
       return undefined;
     }
     // unitCost
@@ -229,23 +282,21 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
     return undefined;
   }
 
-  const lineTotalText = (quantity: string, unitCost: string): string | undefined => {
-    if (quantity === '' || unitCost === '') return undefined;
-    if (!QUANTITY_PATTERN.test(quantity) || !COST_PATTERN.test(unitCost)) return undefined;
-    return multiplyQuantities(quantity, unitCost);
+  const priceLine = (line: LineEditorLine) => {
+    if (line.quantity === '' || line.price === '') return undefined;
+    if (!QUANTITY_PATTERN.test(line.quantity) || !COST_PATTERN.test(line.price)) return undefined;
+    const disc = (line.discountPercent ?? '0').trim();
+    const safeDisc = disc !== '' && PERCENT_PATTERN.test(disc) && Number(disc) <= 100 ? disc : '0';
+    const taxRate = line.taxRateId ? taxRateById.get(line.taxRateId) ?? '0' : '0';
+    return computePricedLineClient(line.quantity, line.price, safeDisc, taxRate);
   };
 
-  const totalsText = useMemo(() => {
-    const amounts: string[] = [];
-    for (const line of form.lines) {
-      const total = lineTotalText(line.quantity, line.unitCost);
-      if (total !== undefined) {
-        amounts.push(total);
-      }
-    }
-    return addQuantities(...amounts);
-    // Depends only on the lines, which change on every edit keystroke.
-  }, [form.lines]);
+  const docTotals = useMemo(() => {
+    const pricedLines = form.lines
+      .map((line) => priceLine(asLineEditorLine(line)))
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== undefined);
+    return sumDocumentTotalsClient(pricedLines);
+  }, [form.lines, taxRateById]);
 
   function validateAll(): string[] {
     const fields = ['supplierId', 'warehouseId', 'orderDate', 'expectedDate'];
@@ -302,6 +353,8 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
         productId: line.productId,
         quantity: line.quantity,
         unitCost: line.unitCost,
+        discountPercent: line.discountPercent.trim() || '0',
+        taxRateId: line.taxRateId || null,
       })),
     };
 
@@ -418,19 +471,29 @@ export function OrderForm({ order, submitLabel }: OrderFormProps) {
           ...products,
           ...scannedExtra.filter((extra) => !products.some((p) => p.id === extra.id)),
         ].map((product) => ({ value: product.id, label: `${product.sku} — ${product.name}` }))}
+        taxRateOptions={canReadTaxes ? taxRateOptions : undefined}
         priceLabel={t('purchasing.form.unitCostLabel')}
         quantityHelpText={t('purchasing.form.quantityHelp')}
         priceHelpText={t('purchasing.form.unitCostHelp')}
         idPrefix="po-line"
         disabled={busy}
-        fieldError={(index, field: LineField) => errorFor(`lines.${index}.${field === 'price' ? 'unitCost' : field}`)}
+        fieldError={(index, field: LineField) =>
+          errorFor(`lines.${index}.${field === 'price' ? 'unitCost' : field}`)
+        }
         onPickProduct={pickProduct}
-        onChange={(index, field, value) => changeLine(index, { [field === 'price' ? 'unitCost' : field]: value })}
-        onBlur={(index, field) => touch(`lines.${index}.${field === 'price' ? 'unitCost' : field}`)}
+        onChange={(index, field, value) =>
+          changeLine(index, { [field === 'price' ? 'unitCost' : field]: value })
+        }
+        onBlur={(index, field) =>
+          touch(`lines.${index}.${field === 'price' ? 'unitCost' : field}`)
+        }
         onAdd={addLine}
         onRemove={removeLine}
-        lineTotal={(line) => lineTotalText(line.quantity, line.price)}
-        total={totalsText}
+        lineTotal={(line) => priceLine(line)?.lineTotal}
+        subtotal={docTotals.subtotal}
+        discountAmount={docTotals.discountAmount}
+        taxAmount={docTotals.taxAmount}
+        total={docTotals.total}
       />
 
       <div className="order-form__actions">

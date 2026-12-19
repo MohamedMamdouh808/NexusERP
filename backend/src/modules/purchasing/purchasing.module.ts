@@ -5,6 +5,7 @@ import { ContactsModule } from '../contacts/contacts.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { ProductsModule } from '../products/products.module';
+import { TaxesModule } from '../taxes/taxes.module';
 import { PurchasingController } from './purchasing.controller';
 import { PurchasingService } from './purchasing.service';
 import { PurchasingUsageModule } from './purchasing-usage.module';
@@ -24,7 +25,7 @@ import { PurchasingUsageModule } from './purchasing-usage.module';
  * without importing this module and creating a cycle.
  */
 @Module({
-  imports: [AuditModule, ContactsModule, ProductsModule, InventoryModule, OrganizationsModule, PurchasingUsageModule],
+  imports: [AuditModule, ContactsModule, ProductsModule, InventoryModule, OrganizationsModule, PurchasingUsageModule, TaxesModule],
   controllers: [PurchasingController],
   providers: [PurchasingService],
   exports: [PurchasingService],

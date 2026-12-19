@@ -6,8 +6,10 @@ import { PageHeader } from '../../components/shell/page-header';
 import { Button, Card, TabStrip } from '../../components/ui';
 import type { TabDefinition } from '../../components/ui';
 import { hasPermission, useSession } from '../../services/auth-session';
-import { SALES_PERMISSIONS } from '@nexuserp/shared';
+import { QUOTE_PERMISSIONS, RETURNS_PERMISSIONS, SALES_PERMISSIONS } from '@nexuserp/shared';
 import { OrdersTab } from './orders-tab';
+import { QuotesTab } from './quotes-tab';
+import { ReturnsTab } from './returns-tab';
 import { ShipmentsTab } from './shipments-tab';
 
 export function SalesPage() {
@@ -16,9 +18,13 @@ export function SalesPage() {
   const { t } = useTranslation();
   const session = useSession();
   const canWrite = hasPermission(session, SALES_PERMISSIONS.write);
+  const canReadQuotes = hasPermission(session, QUOTE_PERMISSIONS.read);
+  const canReadReturns = hasPermission(session, RETURNS_PERMISSIONS.read);
   const tabs: readonly TabDefinition[] = [
     { key: 'orders', label: t('sales.page.tabs.orders'), path: '/sales' },
+    ...(canReadQuotes ? [{ key: 'quotes', label: t('sales.page.tabs.quotes'), path: '/sales/quotes' }] : []),
     { key: 'shipments', label: t('sales.page.tabs.shipments'), path: '/sales/shipments' },
+    ...(canReadReturns ? [{ key: 'returns', label: t('sales.page.tabs.returns'), path: '/sales/returns' }] : []),
   ];
   // The URL is the single source of truth for the active tab. Deriving it on
   // every render keeps deep links such as /sales/shipments from matching the
@@ -48,7 +54,9 @@ export function SalesPage() {
       <Card className="sales-card">
         <TabStrip tabs={tabs} activeKey={activeTab} onSelect={selectTab} />
         {activeTab === 'orders' && <OrdersTab />}
+        {activeTab === 'quotes' && <QuotesTab />}
         {activeTab === 'shipments' && <ShipmentsTab />}
+        {activeTab === 'returns' && <ReturnsTab />}
       </Card>
     </section>
   );

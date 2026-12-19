@@ -65,6 +65,9 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   { code: 'inventory.receive', module: 'inventory', description: 'Receive goods against a purchase order' },
   { code: 'inventory.ship', module: 'inventory', description: 'Post a shipment and deduct stock' },
   { code: 'inventory.adjust', module: 'inventory', description: 'Post a stock adjustment with a reason' },
+  { code: 'transfers.read', module: 'inventory', description: 'View inter-warehouse stock transfers' },
+  { code: 'transfers.write', module: 'inventory', description: 'Create, dispatch and cancel stock transfers' },
+  { code: 'transfers.receive', module: 'inventory', description: 'Receive dispatched stock transfers' },
 
   // Purchasing
   { code: 'purchasing.read', module: 'purchasing', description: 'View purchase orders and receipts' },
@@ -73,12 +76,19 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   // Sales
   { code: 'sales.read', module: 'sales', description: 'View sales orders' },
   { code: 'sales.write', module: 'sales', description: 'Create, confirm and cancel sales orders' },
+  { code: 'quotes.read', module: 'sales', description: 'View sales quotations' },
+  { code: 'quotes.write', module: 'sales', description: 'Create, edit and update sales quotations' },
+  { code: 'quotes.convert', module: 'sales', description: 'Convert accepted quotations to sales orders' },
+  { code: 'returns.read', module: 'sales', description: 'View sales returns (RMA)' },
+  { code: 'returns.process', module: 'sales', description: 'Create, receive and cancel sales returns' },
 
   // Invoicing
   { code: 'invoices.read', module: 'invoices', description: 'View invoices' },
   { code: 'invoices.write', module: 'invoices', description: 'Create and edit draft invoices' },
   { code: 'invoices.issue', module: 'invoices', description: 'Issue an invoice, making it immutable' },
   { code: 'invoices.void', module: 'invoices', description: 'Void an issued invoice with a reason' },
+  { code: 'credits.read', module: 'invoices', description: 'View customer credit notes' },
+  { code: 'credits.issue', module: 'invoices', description: 'Create and issue credit notes against invoices' },
 
   // Payments
   { code: 'payments.read', module: 'payments', description: 'View payments and allocations' },
@@ -93,6 +103,8 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   { code: 'users.manage', module: 'users', description: 'Create users and manage memberships' },
   { code: 'roles.manage', module: 'roles', description: 'Create roles and assign permissions' },
   { code: 'settings.manage', module: 'settings', description: 'Change organization settings and modules' },
+  { code: 'taxes.read', module: 'settings', description: 'View configured tax rates' },
+  { code: 'taxes.manage', module: 'settings', description: 'Create, edit and manage organization tax rates' },
 
   // AI Assistant
   { code: 'ai.use', module: 'ai', description: 'Use the AI Helper for live queries and draft actions' },
@@ -119,7 +131,13 @@ const SALES_PERMISSIONS = [
   'inventory.read',
   'sales.read',
   'sales.write',
+  'quotes.read',
+  'quotes.write',
+  'quotes.convert',
+  'returns.read',
   'invoices.read',
+  'credits.read',
+  'taxes.read',
 ] as const;
 
 /**
@@ -147,6 +165,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = [
           code !== 'users.manage' &&
           code !== 'roles.manage' &&
           code !== 'settings.manage' &&
+          code !== 'taxes.manage' &&
           code !== 'ai.use',
       ),
   },
@@ -167,6 +186,11 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = [
       'inventory.receive',
       'inventory.ship',
       'inventory.adjust',
+      'transfers.read',
+      'transfers.write',
+      'transfers.receive',
+      'returns.read',
+      'returns.process',
       'purchasing.read',
       'sales.read',
     ],

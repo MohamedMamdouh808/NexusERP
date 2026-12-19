@@ -266,7 +266,13 @@ export interface StockBalancePage {
 }
 
 /** A stock movement type. */
-export type MovementType = 'RECEIPT' | 'SHIPMENT' | 'ADJUSTMENT';
+export type MovementType =
+  | 'RECEIPT'
+  | 'SHIPMENT'
+  | 'ADJUSTMENT'
+  | 'TRANSFER_OUT'
+  | 'TRANSFER_IN'
+  | 'RETURN_IN';
 
 /** A stock movement. */
 export interface Movement {
@@ -385,9 +391,13 @@ export interface PurchaseOrderLine {
   readonly outstanding: DecimalString;
   /** Unit cost, up to 4 decimal places. */
   readonly unitCost: DecimalString;
+  readonly discountPercent?: DecimalString;
+  readonly taxRateId?: string | null;
+  readonly taxRateSnapshot?: DecimalString;
+  readonly taxAmount?: DecimalString;
   /** The unit of measure the catalogue records for the product. */
   readonly unitOfMeasure: string;
-  /** quantity x unit cost, rounded half-up to 2 decimal places. */
+  /** Rounded net + tax line total, 2 decimal places. */
   readonly lineTotal: DecimalString;
 }
 
@@ -434,6 +444,9 @@ export interface PurchaseOrder {
   readonly expectedDate: string | null;
   readonly notes: string;
   readonly lines: readonly PurchaseOrderLine[];
+  readonly subtotal?: DecimalString;
+  readonly discountAmount?: DecimalString;
+  readonly taxAmount?: DecimalString;
   readonly total: DecimalString;
   readonly version: number;
   /** The receipt history, newest first; present only on the detail answer. */
@@ -493,6 +506,8 @@ export interface PurchaseOrderLineInput {
   readonly productId: string;
   readonly quantity: DecimalString;
   readonly unitCost: DecimalString;
+  readonly discountPercent?: DecimalString;
+  readonly taxRateId?: string | null;
 }
 
 /** Input for creating a purchase order. The number and status are assigned by the service. */
@@ -692,7 +707,11 @@ export interface SalesOrderLine {
   readonly quantity: DecimalString;
   /** Unit price, up to 4 decimal places. */
   readonly unitPrice: DecimalString;
-  /** quantity x unit price, rounded half-up to 2 decimal places. */
+  readonly discountPercent?: DecimalString;
+  readonly taxRateId?: string | null;
+  readonly taxRateSnapshot?: DecimalString;
+  readonly taxAmount?: DecimalString;
+  /** Rounded net + tax line total, 2 decimal places. */
   readonly lineTotal: DecimalString;
 }
 
@@ -764,6 +783,9 @@ export interface SalesOrder {
   readonly orderDate: string;
   readonly notes: string;
   readonly lines: readonly SalesOrderLine[];
+  readonly subtotal?: DecimalString;
+  readonly discountAmount?: DecimalString;
+  readonly taxAmount?: DecimalString;
   readonly total: DecimalString;
   readonly version: number;
   /** The shipment history, newest first; present only on the detail answer. */
@@ -832,6 +854,8 @@ export interface SalesOrderLineInput {
   readonly productId: string;
   readonly quantity: DecimalString;
   readonly unitPrice: DecimalString;
+  readonly discountPercent?: DecimalString;
+  readonly taxRateId?: string | null;
 }
 
 /** Input for creating a sales order. The number and status are assigned by the service. */
@@ -1004,6 +1028,9 @@ export interface InvoiceLine {
   readonly productName: string;
   readonly quantity: DecimalString;
   readonly unitPrice: DecimalString;
+  readonly discountPercent?: DecimalString;
+  readonly taxRateSnapshot?: DecimalString;
+  readonly taxAmount?: DecimalString;
   readonly lineTotal: DecimalString;
 }
 
@@ -1082,9 +1109,14 @@ export interface Invoice {
   /** null only on a DRAFT until a due date is chosen. */
   readonly dueDate: string | null;
   readonly lines: readonly InvoiceLine[];
+  readonly subtotal?: DecimalString;
+  readonly discountAmount?: DecimalString;
+  readonly taxAmount?: DecimalString;
   readonly total: DecimalString;
   /** Sum of allocations of payments with no reversal; '0.00' when none. */
   readonly paid: DecimalString;
+  /** Sum of ISSUED credit notes applied to this invoice; '0.00' when none. */
+  readonly credited?: DecimalString;
   readonly balance: DecimalString;
   readonly isOverdue: boolean;
   readonly voidReason: string | null;

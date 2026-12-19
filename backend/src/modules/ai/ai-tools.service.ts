@@ -165,6 +165,74 @@ const TOOL_SPECS: readonly ToolSpec[] = [
       },
     },
   },
+  {
+    requiredPermission: 'quotes.read',
+    requiredModule: 'sales',
+    definition: {
+      type: 'function',
+      function: {
+        name: 'list_quotations',
+        description: 'List or search sales quotations (estimates) with customer, status, validity date, and total.',
+        parameters: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'Optional quote number or customer name.' },
+            status: { type: 'string', description: 'Optional status filter.' },
+            limit: { type: 'number', description: 'Max rows (1-15, default 10).' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  {
+    requiredPermission: 'transfers.read',
+    requiredModule: 'inventory',
+    definition: {
+      type: 'function',
+      function: {
+        name: 'list_transfers',
+        description: 'List inter-warehouse stock transfers with source, destination, status, and lines.',
+        parameters: {
+          type: 'object',
+          properties: {
+            status: { type: 'string', description: 'Optional status filter (DRAFT, IN_TRANSIT, RECEIVED, CANCELLED).' },
+            limit: { type: 'number', description: 'Max rows (1-15, default 10).' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  {
+    requiredPermission: 'credits.read',
+    requiredModule: 'invoicing',
+    definition: {
+      type: 'function',
+      function: {
+        name: 'list_credit_notes',
+        description: 'List customer credit notes linked to issued invoices.',
+        parameters: {
+          type: 'object',
+          properties: {
+            limit: { type: 'number', description: 'Max rows (1-15, default 10).' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  {
+    requiredPermission: 'taxes.read',
+    definition: {
+      type: 'function',
+      function: {
+        name: 'list_tax_rates',
+        description: 'List configured organization tax rates (e.g. VAT 14%).',
+        parameters: { type: 'object', properties: {}, additionalProperties: false },
+      },
+    },
+  },
   // ---- Safe confirmation-gated write proposal tools ----
   {
     requiredPermission: 'contacts.write',
@@ -415,6 +483,14 @@ export class AiToolsService {
         return this.listSalesOrders(ctx, args);
       case 'list_purchase_orders':
         return this.listPurchaseOrders(ctx, args);
+      case 'list_quotations':
+        return this.listQuotations(ctx, args);
+      case 'list_transfers':
+        return this.listTransfers(ctx, args);
+      case 'list_credit_notes':
+        return this.listCreditNotes(ctx, args);
+      case 'list_tax_rates':
+        return this.listTaxRates(ctx);
       case 'propose_create_contact':
         return this.proposeCreateContact(args);
       case 'propose_create_product':
@@ -805,6 +881,126 @@ export class AiToolsService {
   }
 
   // ---- Write proposals (never mutate domain tables directly) ----
+
+  private async listQuotations(
+    ctx: AiAccessContext,
+    args: Record<string, unknown>,
+  ): Promise<ToolExecutionOutcome> {
+    const query = typeof args.query === 'string' ? args.query.trim() : '';
+    const status = typeof args.status === 'string' ? args.status.trim().toUpperCase() : '';
+    const limit = this.clampLimit(args.limit);
+    const items = await this.prisma.quotation.findMany({
+      where: {
+        organizationId: ctx.organizationId,
+        ...(status ? { status } : {}),
+        ...(query
+          ? {
+              OR: [
+                { number: { contains: query, mode: 'insensitive' } },
+                { customer: { name: { contains: query, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      include: { customer: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+    return {
+      result: {
+        count: items.length,
+        quotations: items.map((q) => ({
+          id: q.id,
+          number: q.number,
+          customer: q.customer.name,
+          status: q.status,
+          quoteDate: q.quoteDate.toISOString().slice(0, 10),
+          validUntil: q.validUntil ? q.validUntil.toISOString().slice(0, 10) : null,
+          total: q.total.toFixed(2),
+        })),
+      },
+      links: items.slice(0, 5).map((q) => ({
+        label: `${q.number} (${q.customer.name})`,
+        path: `/sales/quotes/${q.id}`,
+        entityType: 'quotation',
+      })),
+    };
+  }
+
+  private async listTransfers(
+    ctx: AiAccessContext,
+    args: Record<string, unknown>,
+  ): Promise<ToolExecutionOutcome> {
+    const status = typeof args.status === 'string' ? args.status.trim().toUpperCase() : '';
+    const limit = this.clampLimit(args.limit);
+    const items = await this.prisma.stockTransfer.findMany({
+      where: { organizationId: ctx.organizationId, ...(status ? { status } : {}) },
+      include: {
+        sourceWarehouse: { select: { name: true } },
+        destinationWarehouse: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+    return {
+      result: {
+        count: items.length,
+        transfers: items.map((tr) => ({
+          number: tr.number,
+          from: tr.sourceWarehouse.name,
+          to: tr.destinationWarehouse.name,
+          status: tr.status,
+        })),
+      },
+      links: [{ label: 'Stock Transfers', path: '/inventory/transfers', entityType: 'page' }],
+    };
+  }
+
+  private async listCreditNotes(
+    ctx: AiAccessContext,
+    args: Record<string, unknown>,
+  ): Promise<ToolExecutionOutcome> {
+    const limit = this.clampLimit(args.limit);
+    const items = await this.prisma.creditNote.findMany({
+      where: { organizationId: ctx.organizationId },
+      include: { customer: { select: { name: true } }, invoice: { select: { number: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+    return {
+      result: {
+        count: items.length,
+        creditNotes: items.map((c) => ({
+          number: c.number,
+          invoice: c.invoice.number,
+          customer: c.customer.name,
+          status: c.status,
+          total: c.total.toFixed(2),
+        })),
+      },
+      links: [{ label: 'Credit Notes', path: '/invoicing/credit-notes', entityType: 'page' }],
+    };
+  }
+
+  private async listTaxRates(ctx: AiAccessContext): Promise<ToolExecutionOutcome> {
+    const items = await this.prisma.taxRate.findMany({
+      where: { organizationId: ctx.organizationId, isActive: true },
+      orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+    });
+    return {
+      result: {
+        count: items.length,
+        taxRates: items.map((r) => ({
+          id: r.id,
+          code: r.code,
+          name: r.name,
+          ratePercent: r.rate.toString(),
+          isDefault: r.isDefault,
+        })),
+      },
+      links: [{ label: 'Tax Rates', path: '/settings/organization', entityType: 'page' }],
+    };
+  }
 
   private proposeCreateContact(args: Record<string, unknown>): ToolExecutionOutcome {
     const name = typeof args.name === 'string' ? args.name.trim() : '';

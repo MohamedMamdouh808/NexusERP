@@ -5,17 +5,25 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { PageHeader } from '../../components/shell/page-header';
 import { Button, Card, TabStrip } from '../../components/ui';
 import type { TabDefinition } from '../../components/ui';
+import { TRANSFER_PERMISSIONS } from '@nexuserp/shared';
+import { hasPermission, useSession } from '../../services/auth-session';
 import { StockBalancesTab } from './balances-tab';
 import { MovementsTab } from './movements-tab';
+import { TransfersTab } from './transfers-tab';
 import { WarehousesTab } from './warehouses-tab';
 
 export function InventoryPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
+  const session = useSession();
+  const canReadTransfers = hasPermission(session, TRANSFER_PERMISSIONS.read);
   const tabs: readonly TabDefinition[] = [
     { key: 'balances', label: t('inventory.tabs.balances'), path: '/inventory' },
     { key: 'movements', label: t('inventory.tabs.movements'), path: '/inventory/movements' },
+    ...(canReadTransfers
+      ? [{ key: 'transfers', label: t('inventory.tabs.transfers'), path: '/inventory/transfers' }]
+      : []),
     { key: 'warehouses', label: t('inventory.tabs.warehouses'), path: '/inventory/warehouses' },
   ];
   // The URL is the single source of truth for the active tab. Deriving it on
@@ -46,6 +54,7 @@ export function InventoryPage() {
         <TabStrip tabs={tabs} activeKey={activeTab} onSelect={selectTab} />
         {activeTab === 'balances' && <StockBalancesTab />}
         {activeTab === 'movements' && <MovementsTab />}
+        {activeTab === 'transfers' && <TransfersTab />}
         {activeTab === 'warehouses' && <WarehousesTab />}
       </Card>
     </section>

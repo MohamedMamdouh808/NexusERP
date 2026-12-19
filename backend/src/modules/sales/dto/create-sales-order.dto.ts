@@ -33,6 +33,13 @@ export const salesOrderLineInputSchema = z
         'Unit price must be a decimal number with at most 4 decimal places.',
       )
       .refine((value) => Number(value) >= 0, 'Unit price must not be negative.'),
+    discountPercent: z
+      .string()
+      .trim()
+      .regex(/^\d+(\.\d{1,2})?$/, 'Discount must be a percentage with at most 2 decimal places.')
+      .refine((value) => Number(value) >= 0 && Number(value) <= 100, 'Discount must be between 0 and 100.')
+      .optional(),
+    taxRateId: z.string().uuid('Invalid tax rate id.').nullable().optional(),
   })
   .strict();
 

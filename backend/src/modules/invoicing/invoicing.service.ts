@@ -119,6 +119,9 @@ export class InvoicingService {
             salesOrderId: order.id,
             customerId: order.customerId,
             status: 'DRAFT',
+            subtotal: order.subtotal ?? order.total,
+            discountAmount: order.discountAmount ?? new Prisma.Decimal(0),
+            taxAmount: order.taxAmount ?? new Prisma.Decimal(0),
             total: order.total,
             version: 1,
             createdById: userId,
@@ -140,6 +143,9 @@ export class InvoicingService {
           productId: line.productId,
           quantity: line.quantity,
           unitPrice: line.unitPrice,
+          discountPercent: line.discountPercent ?? new Prisma.Decimal(0),
+          taxRateSnapshot: line.taxRateSnapshot ?? new Prisma.Decimal(0),
+          taxAmount: line.taxAmount ?? new Prisma.Decimal(0),
           lineTotal: line.lineTotal,
           sequence: index,
         })),
@@ -967,6 +973,9 @@ export class InvoicingService {
         status: string;
         issueDate: Date | null;
         dueDate: Date | null;
+        subtotal: unknown;
+        discountAmount: unknown;
+        taxAmount: unknown;
         total: unknown;
         voidReason: string | null;
         voidedAt: Date | null;
@@ -984,6 +993,9 @@ export class InvoicingService {
         "status",
         "issue_date" AS "issueDate",
         "due_date" AS "dueDate",
+        "subtotal",
+        "discount_amount" AS "discountAmount",
+        "tax_amount" AS "taxAmount",
         "total",
         "void_reason" AS "voidReason",
         "voided_at" AS "voidedAt",
@@ -1002,6 +1014,9 @@ export class InvoicingService {
     }
     return {
       ...row,
+      subtotal: new Prisma.Decimal(String(row.subtotal)),
+      discountAmount: new Prisma.Decimal(String(row.discountAmount)),
+      taxAmount: new Prisma.Decimal(String(row.taxAmount)),
       total: new Prisma.Decimal(String(row.total)),
     };
   }
@@ -1019,13 +1034,14 @@ export class InvoicingService {
   ): Promise<{
     total: Prisma.Decimal;
     allocated: Prisma.Decimal;
+    credited: Prisma.Decimal;
     balance: Prisma.Decimal;
     isOverdue: boolean;
   }> {
     const rows = await tx.$queryRaw<
-      { total: unknown; allocated: unknown; balance: unknown; is_overdue: boolean }[]
+      { total: unknown; allocated: unknown; credited: unknown; balance: unknown; is_overdue: boolean }[]
     >(Prisma.sql`
-      SELECT "total", "allocated", "balance", "is_overdue"
+      SELECT "total", "allocated", "credited", "balance", "is_overdue"
       FROM "invoice_balances"
       WHERE "organization_id" = ${organizationId}::uuid
         AND "invoice_id" = ${invoiceId}::uuid
@@ -1037,6 +1053,7 @@ export class InvoicingService {
     return {
       total: new Prisma.Decimal(String(row.total)),
       allocated: new Prisma.Decimal(String(row.allocated)),
+      credited: new Prisma.Decimal(String(row.credited ?? 0)),
       balance: new Prisma.Decimal(String(row.balance)),
       isOverdue: row.is_overdue,
     };
@@ -1082,6 +1099,9 @@ export class InvoicingService {
           productId: true,
           quantity: true,
           unitPrice: true,
+          discountPercent: true,
+          taxRateSnapshot: true,
+          taxAmount: true,
           lineTotal: true,
           product: { select: { sku: true, name: true } },
         },
@@ -1123,10 +1143,17 @@ export class InvoicingService {
         productName: line.product.name,
         quantity: line.quantity.toFixed(3),
         unitPrice: line.unitPrice.toFixed(4),
+        discountPercent: line.discountPercent.toFixed(2),
+        taxRateSnapshot: line.taxRateSnapshot.toFixed(2),
+        taxAmount: line.taxAmount.toFixed(2),
         lineTotal: line.lineTotal.toFixed(2),
       })),
+      subtotal: invoice.subtotal.toFixed(2),
+      discountAmount: invoice.discountAmount.toFixed(2),
+      taxAmount: invoice.taxAmount.toFixed(2),
       total: invoice.total.toFixed(2),
       paid: balance.allocated.toFixed(2),
+      credited: balance.credited.toFixed(2),
       balance: balance.balance.toFixed(2),
       isOverdue: balance.isOverdue,
       voidReason: invoice.voidReason,
@@ -1257,6 +1284,9 @@ interface InvoiceRowState {
   readonly status: string;
   readonly issueDate: Date | null;
   readonly dueDate: Date | null;
+  readonly subtotal: Prisma.Decimal;
+  readonly discountAmount: Prisma.Decimal;
+  readonly taxAmount: Prisma.Decimal;
   readonly total: Prisma.Decimal;
   readonly voidReason: string | null;
   readonly voidedAt: Date | null;
@@ -1274,6 +1304,9 @@ const INVOICE_ROW_SELECT = {
   status: true,
   issueDate: true,
   dueDate: true,
+  subtotal: true,
+  discountAmount: true,
+  taxAmount: true,
   total: true,
   voidReason: true,
   voidedAt: true,

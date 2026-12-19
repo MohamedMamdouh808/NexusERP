@@ -47,6 +47,10 @@ export const AUDIT_ACTIONS = {
   warehousesDeactivated: 'warehouses.deactivated',
   warehousesReactivated: 'warehouses.reactivated',
   stockAdjusted: 'stock.adjusted',
+  transfersCreated: 'transfers.created',
+  transfersDispatched: 'transfers.dispatched',
+  transfersReceived: 'transfers.received',
+  transfersCancelled: 'transfers.cancelled',
 
   // Purchasing
   purchaseOrdersCreated: 'purchase_orders.created',
@@ -61,18 +65,30 @@ export const AUDIT_ACTIONS = {
   salesOrdersConfirmed: 'sales_orders.confirmed',
   salesOrdersCancelled: 'sales_orders.cancelled',
   shipmentsPosted: 'shipments.posted',
+  quotesCreated: 'quotes.created',
+  quotesUpdated: 'quotes.updated',
+  quotesStatusChanged: 'quotes.status_changed',
+  quotesConverted: 'quotes.converted',
+  salesReturnsCreated: 'sales_returns.created',
+  salesReturnsReceived: 'sales_returns.received',
+  salesReturnsCancelled: 'sales_returns.cancelled',
 
   // Invoicing and payments
   invoicesCreated: 'invoices.created',
   invoicesUpdated: 'invoices.updated',
   invoicesIssued: 'invoices.issued',
   invoicesVoided: 'invoices.voided',
+  creditNotesCreated: 'credit_notes.created',
+  creditNotesIssued: 'credit_notes.issued',
   paymentsRecorded: 'payments.recorded',
   paymentsReversed: 'payments.reversed',
 
   // Organizations (organization settings feature, P0-F002)
   organizationsUpdated: 'organizations.updated',
   organizationsModuleToggled: 'organizations.module_toggled',
+  taxesCreated: 'taxes.created',
+  taxesUpdated: 'taxes.updated',
+  taxesStatusChanged: 'taxes.status_changed',
 } as const;
 
 /** The type of a single audit action code value. */

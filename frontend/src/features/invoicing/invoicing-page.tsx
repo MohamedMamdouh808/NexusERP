@@ -2,7 +2,11 @@ import { useTranslation } from 'react-i18next';
 
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { INVOICING_PERMISSIONS, PAYMENT_PERMISSIONS } from '@nexuserp/shared';
+import {
+  CREDIT_NOTE_PERMISSIONS,
+  INVOICING_PERMISSIONS,
+  PAYMENT_PERMISSIONS,
+} from '@nexuserp/shared';
 import { PageHeader } from '../../components/shell/page-header';
 import { QuickScanModal } from '../../components/codes';
 import {
@@ -33,6 +37,7 @@ import type {
   PaymentSortField,
 } from '../../services/catalog-service';
 import { SavedViews } from '../../components/ui/saved-views';
+import { CreditNotesTab } from './credit-notes-tab';
 import { describeFailure } from './errors';
 import { OverdueMarker } from './overdue-marker';
 import { useCreateInvoice, useInvoices, useInvoicableOrders, usePayments } from './use-invoicing';
@@ -44,13 +49,18 @@ const paymentMethods: readonly PaymentMethod[] = ['CASH', 'BANK_TRANSFER', 'CARD
 export function InvoicingPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const active = location.pathname.startsWith('/invoicing/payments') ? 'payments' : 'invoices';
+  const active = location.pathname.startsWith('/invoicing/payments')
+    ? 'payments'
+    : location.pathname.startsWith('/invoicing/credit-notes')
+      ? 'credit-notes'
+      : 'invoices';
   const { t } = useTranslation();
   const currency = useOrganizationCurrency();
   const session = useSession();
   const canWriteInvoices = hasPermission(session, INVOICING_PERMISSIONS.write);
   const canIssue = hasPermission(session, INVOICING_PERMISSIONS.issue);
   const canVoid = hasPermission(session, INVOICING_PERMISSIONS.void);
+  const canReadCredits = hasPermission(session, CREDIT_NOTE_PERMISSIONS.read);
   // Recording a payment needs the payment itself AND the invoice balances the
   // allocation is chosen from; the form states the same pair.
   const canRecordPayment =
@@ -60,6 +70,9 @@ export function InvoicingPage() {
   const tabs: readonly TabDefinition[] = [
     { key: 'invoices', label: t('invoicing.page.tabs.invoices'), path: '/invoicing' },
     { key: 'payments', label: t('invoicing.page.tabs.payments'), path: '/invoicing/payments' },
+    ...(canReadCredits
+      ? [{ key: 'credit-notes', label: t('invoicing.page.tabs.creditNotes'), path: '/invoicing/credit-notes' }]
+      : []),
   ];
   const [params, setParams] = useSearchParams();
   const [searchInput, setSearch] = useState('');
@@ -450,7 +463,7 @@ export function InvoicingPage() {
             >
               {t('invoicing.page.createInvoice')}
             </Button>
-          ) : (
+          ) : active === 'payments' ? (
             <Button
               variant="primary"
               aria-label={t('invoicing.page.recordPayment')}
@@ -461,12 +474,12 @@ export function InvoicingPage() {
             >
               {t('invoicing.page.recordPayment')}
             </Button>
-          )
+          ) : undefined
         }
       />
       <Card className="invoicing-card">
         <TabStrip tabs={tabs} activeKey={active} onSelect={selectTab} />
-        {active === 'invoices' ? (
+        {active === 'invoices' && (
           <>
             {figuresReady && (
               <div className="invoice-metrics">
@@ -654,7 +667,8 @@ export function InvoicingPage() {
               />
             )}
           </>
-        ) : (
+        )}
+        {active === 'payments' && (
           <>
             {paymentQuery.data !== undefined && (
               <div className="invoice-metrics">
@@ -826,6 +840,7 @@ export function InvoicingPage() {
             )}
           </>
         )}
+        {active === 'credit-notes' && <CreditNotesTab />}
       </Card>
       <Dialog
         open={createOpen}

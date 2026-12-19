@@ -22,3 +22,7 @@ export * from './modules/index.js';
 export * from './currencies/index.js';
 export * from './codes/index.js';
 export * from './ai/index.js';
+export * from './taxes/index.js';
+export * from './quotes/index.js';
+export * from './transfers/index.js';
+export * from './returns/index.js';

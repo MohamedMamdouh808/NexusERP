@@ -174,3 +174,68 @@ export function sumMoney(...values: readonly string[]): string {
   }
   return centsToString(total);
 }
+
+/**
+ * Exact BigInt HALF_UP line pricing matching backend `computePricedLine`.
+ *   gross     = round2(quantity * unitPrice)
+ *   discount  = round2(gross * discountPercent / 100)
+ *   net       = gross - discount
+ *   tax       = round2(net * taxRatePercent / 100)
+ *   lineTotal = net + tax
+ */
+export interface ClientPricedLine {
+  readonly gross: string;
+  readonly discount: string;
+  readonly net: string;
+  readonly tax: string;
+  readonly lineTotal: string;
+}
+
+export function computePricedLineClient(
+  quantity: string,
+  unitPrice: string,
+  discountPercent = '0',
+  taxRatePercent = '0',
+): ClientPricedLine {
+  const grossCents = (toThousandths(quantity) * toTenThousandths(unitPrice) + 50000n) / 100000n;
+  const discBp = toCents(discountPercent || '0'); // 0..100 -> 0..10000
+  const discountCents = discBp === 0n ? 0n : (grossCents * discBp + 5000n) / 10000n;
+  const netCents = grossCents - discountCents;
+  const taxScaled = toTenThousandths(taxRatePercent || '0'); // 0..100 -> 0..1_000_000
+  const taxCents = taxScaled === 0n ? 0n : (netCents * taxScaled + 500000n) / 1000000n;
+  const totalCents = netCents + taxCents;
+
+  return {
+    gross: centsToString(grossCents),
+    discount: centsToString(discountCents),
+    net: centsToString(netCents),
+    tax: centsToString(taxCents),
+    lineTotal: centsToString(totalCents),
+  };
+}
+
+export interface ClientDocumentTotals {
+  readonly subtotal: string;
+  readonly discountAmount: string;
+  readonly taxAmount: string;
+  readonly total: string;
+}
+
+export function sumDocumentTotalsClient(lines: readonly ClientPricedLine[]): ClientDocumentTotals {
+  let subtotal = 0n;
+  let discount = 0n;
+  let tax = 0n;
+  let total = 0n;
+  for (const line of lines) {
+    subtotal += toCents(line.gross);
+    discount += toCents(line.discount);
+    tax += toCents(line.tax);
+    total += toCents(line.lineTotal);
+  }
+  return {
+    subtotal: centsToString(subtotal),
+    discountAmount: centsToString(discount),
+    taxAmount: centsToString(tax),
+    total: centsToString(total),
+  };
+}

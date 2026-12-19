@@ -1,8 +1,14 @@
 import { useTranslation } from 'react-i18next';
 
 import { useEffect, useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { INVOICING_PERMISSIONS, PAYMENT_PERMISSIONS, buildInvoiceQrPayload } from '@nexuserp/shared';
+import {
+  CREDIT_NOTE_PERMISSIONS,
+  INVOICING_PERMISSIONS,
+  PAYMENT_PERMISSIONS,
+  buildInvoiceQrPayload,
+} from '@nexuserp/shared';
 import { PageHeader } from '../../components/shell/page-header';
 import {
   Badge,
@@ -32,6 +38,7 @@ import { describeFailure, isUnknownOutcome } from './errors';
 import { OverdueMarker } from './overdue-marker';
 import { DocumentTrail } from '../../components/ui/document-trail';
 import { BarcodeSvg, QrCodeSvg } from '../../components/codes';
+import * as returnsClient from '../../services/returns-client';
 
 const today = new Date().toISOString().slice(0, 10);
 const newKey = () =>
@@ -48,15 +55,21 @@ export function InvoiceDetailPage() {
   const canWrite = hasPermission(session, INVOICING_PERMISSIONS.write);
   const canIssue = hasPermission(session, INVOICING_PERMISSIONS.issue);
   const canVoid = hasPermission(session, INVOICING_PERMISSIONS.void);
+  const canIssueCredit = hasPermission(session, CREDIT_NOTE_PERMISSIONS.issue);
   const canRecordPayment =
     hasPermission(session, PAYMENT_PERMISSIONS.record) &&
     hasPermission(session, INVOICING_PERMISSIONS.read);
+  const qc = useQueryClient();
   const query = useInvoice(id);
   const issue = useIssueInvoice();
   const voidAction = useVoidInvoice();
   const updateDate = useUpdateInvoiceDueDate();
   const [issueOpen, setIssueOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
+  const [creditOpen, setCreditOpen] = useState(false);
+  const [creditReason, setCreditReason] = useState('');
+  const [creditQuantities, setCreditQuantities] = useState<Record<string, string>>({});
+  const [creditError, setCreditError] = useState('');
   const [issueKey, setIssueKey] = useState('');
   const [voidKey, setVoidKey] = useState('');
   const [reason, setReason] = useState('');
@@ -118,6 +131,48 @@ export function InvoiceDetailPage() {
     setError('');
     setVoidOpen(true);
   }
+
+  function openCreditNote() {
+    if (!invoice) return;
+    const initial: Record<string, string> = {};
+    for (const line of invoice.lines) {
+      initial[line.productId] = line.quantity;
+    }
+    setCreditQuantities(initial);
+    setCreditReason('');
+    setCreditError('');
+    setCreditOpen(true);
+  }
+
+  const creditMutation = useMutation({
+    mutationFn: async () => {
+      if (!invoice) throw new Error('Invoice missing');
+      const selected = invoice.lines
+        .map((line) => ({
+          productId: line.productId,
+          quantity: (creditQuantities[line.productId] ?? '').trim(),
+          unitPrice: line.unitPrice,
+          taxRateSnapshot: line.taxRateSnapshot ?? '0',
+        }))
+        .filter((line) => line.quantity !== '' && Number(line.quantity) > 0);
+      const res = await returnsClient.createCreditNote({
+        invoiceId: invoice.id,
+        reason: creditReason.trim(),
+        issueImmediately: true,
+        lines: selected,
+      });
+      if (!res.ok) throw new Error(res.failure.message);
+      return res.data;
+    },
+    onSuccess: (created) => {
+      setCreditOpen(false);
+      void qc.invalidateQueries({ queryKey: ['credit-notes'] });
+      void qc.invalidateQueries({ queryKey: ['invoicing'] });
+      push('success', t('invoicing.credits.issuedToast', { number: created.number }));
+      void query.refetch();
+    },
+    onError: (err) => setCreditError(err instanceof Error ? err.message : t('invoicing.credits.issueError')),
+  });
 
   if (query.isPending)
     return (
@@ -236,6 +291,11 @@ export function InvoiceDetailPage() {
                 {t('invoicing.detail.void')}
               </Button>
             )}
+            {['ISSUED', 'PARTIALLY_PAID', 'PAID'].includes(invoice.status) && canIssueCredit && (
+              <Button variant="secondary" onClick={openCreditNote}>
+                {t('invoicing.credits.issueButton')}
+              </Button>
+            )}
           </div>
         }
       />
@@ -351,10 +411,43 @@ export function InvoiceDetailPage() {
           hidePager
         />
         <div className="invoice-totals">
+          {((invoice.discountAmount && Number(invoice.discountAmount) > 0) ||
+            (invoice.taxAmount && Number(invoice.taxAmount) > 0)) && (
+            <>
+              <span>{t('ui.lineItems.subtotal')}</span>
+              <strong className="numeric-cell">
+                {formatMoneyLocalized(invoice.subtotal ?? invoice.total, currency, 2)}
+              </strong>
+              {invoice.discountAmount && Number(invoice.discountAmount) > 0 && (
+                <>
+                  <span>{t('ui.lineItems.discount')}</span>
+                  <strong className="numeric-cell">
+                    -{formatMoneyLocalized(invoice.discountAmount, currency, 2)}
+                  </strong>
+                </>
+              )}
+              {invoice.taxAmount && Number(invoice.taxAmount) > 0 && (
+                <>
+                  <span>{t('ui.lineItems.tax')}</span>
+                  <strong className="numeric-cell">
+                    {formatMoneyLocalized(invoice.taxAmount, currency, 2)}
+                  </strong>
+                </>
+              )}
+            </>
+          )}
           <span>{t('invoicing.detail.total')}</span>
           <strong className="numeric-cell">{formatMoneyLocalized(invoice.total, currency, 2)}</strong>
           <span>{t('invoicing.detail.paid')}</span>
           <strong className="numeric-cell">{formatMoneyLocalized(invoice.paid, currency, 2)}</strong>
+          {invoice.credited && Number(invoice.credited) > 0 && (
+            <>
+              <span>{t('invoicing.credits.credited')}</span>
+              <strong className="numeric-cell">
+                -{formatMoneyLocalized(invoice.credited, currency, 2)}
+              </strong>
+            </>
+          )}
           <span className="invoice-totals__balance-label">{t('invoicing.detail.balanceDue')}</span>
           <strong className="invoice-totals__balance-value numeric-cell">
             {formatMoneyLocalized(invoice.balance, currency, 2)}
@@ -496,6 +589,66 @@ export function InvoiceDetailPage() {
           onChange={(event) => setReason(event.target.value)}
           error={error}
         />
+      </Dialog>
+      <Dialog
+        open={creditOpen}
+        onClose={() => setCreditOpen(false)}
+        title={t('invoicing.credits.issueTitle')}
+        actions={
+          <>
+            <Button onClick={() => setCreditOpen(false)}>{t('common.actions.cancel')}</Button>
+            <Button
+              variant="primary"
+              loading={creditMutation.isPending}
+              disabled={creditMutation.isPending}
+              onClick={() => {
+                if (!creditReason.trim()) {
+                  setCreditError(t('invoicing.detail.reasonRequired'));
+                  return;
+                }
+                const hasAny = invoice.lines.some((l) => Number(creditQuantities[l.productId] ?? '0') > 0);
+                if (!hasAny) {
+                  setCreditError(t('invoicing.credits.atLeastOneLine'));
+                  return;
+                }
+                setCreditError('');
+                creditMutation.mutate();
+              }}
+            >
+              {t('invoicing.credits.issueSubmit')}
+            </Button>
+          </>
+        }
+      >
+        <div className="wave1-form">
+          <p>{t('invoicing.credits.issueDescription')}</p>
+          <Textarea
+            id="cn-reason"
+            label={t('invoicing.credits.columns.reason')}
+            required
+            value={creditReason}
+            onChange={(e) => setCreditReason(e.target.value)}
+          />
+          <div className="wave1-line-list">
+            {invoice.lines.map((line, idx) => (
+              <div key={line.id} className="wave1-line-item">
+                <span className="wave1-line-item__name">
+                  <span className="doc-number">{line.productSku}</span> — {line.productName}
+                </span>
+                <Input
+                  id={`cn-qty-${idx}`}
+                  label={t('invoicing.credits.creditQty')}
+                  helpText={t('sales.returns.fields.maxQty', { max: line.quantity })}
+                  value={creditQuantities[line.productId] ?? ''}
+                  onChange={(e) =>
+                    setCreditQuantities((prev) => ({ ...prev, [line.productId]: e.target.value }))
+                  }
+                />
+              </div>
+            ))}
+          </div>
+          {creditError && <p className="form-error" role="alert">{creditError}</p>}
+        </div>
       </Dialog>
       <ToastStack toasts={toasts} onDismiss={dismiss} />
     </section>
