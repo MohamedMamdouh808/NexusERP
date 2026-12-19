@@ -4,6 +4,8 @@ import { useLocation } from 'react-router-dom';
 import { PageHeader } from '../../components/shell/page-header';
 import { ToastStack, useToasts } from '../../components/ui';
 import type { ToastTone } from '../../components/ui';
+import { ApprovalsCard } from './approvals-card';
+import { EmailOutboxCard } from './email-outbox-card';
 import { GeneralCard } from './general-card';
 import { ModulesCard } from './modules-card';
 import { TaxesCard } from './taxes-card';
@@ -36,6 +38,8 @@ export function OrganizationPage() {
       <GeneralCard onToast={toast} />
       <ModulesCard onToast={toast} />
       <TaxesCard onToast={toast} />
+      <ApprovalsCard onToast={toast} />
+      <EmailOutboxCard onToast={toast} />
       <ToastStack toasts={toasts} onDismiss={dismiss} />
     </section>
   );

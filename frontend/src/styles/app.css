@@ -2190,7 +2190,7 @@ a.doc-number:focus-visible {
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 60;
   background-color: var(--color-overlay);
   backdrop-filter: blur(4px);
   display: flex;
@@ -5569,5 +5569,96 @@ a.doc-number:focus-visible {
 
   .wave1-toolbar__cta .button {
     width: 100%;
+  }
+}
+
+/* Wave 2: AP Bills, Vendor Payments, Expenses, P&L, Approvals, Email Outbox */
+.wave2-gap {
+  gap: var(--spacing-sm);
+  flex-wrap: wrap;
+}
+
+.wave2-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-sm);
+}
+
+.wave2-bill-line {
+  display: grid;
+  grid-template-columns: minmax(140px, 2fr) repeat(3, minmax(84px, 1fr));
+  gap: var(--spacing-xs);
+  align-items: end;
+  padding: var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-card);
+}
+
+.wave2-variance-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-card);
+}
+
+.wave2-reports-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-md);
+  margin-top: var(--spacing-md);
+}
+
+.wave2-pnl-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: var(--spacing-sm) 0 0;
+}
+
+.wave2-pnl-list > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--spacing-md);
+  padding: var(--spacing-xs) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.wave2-pnl-list dt {
+  color: var(--color-muted-foreground);
+  font-size: 0.875rem;
+}
+
+.wave2-pnl-list dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+
+.wave2-pnl-net {
+  border-bottom: 0;
+  padding-top: var(--spacing-sm);
+  font-size: 1rem;
+}
+
+.wave2-pnl-net dt {
+  color: var(--color-foreground);
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .wave2-reports-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .wave2-two-col,
+  .wave2-bill-line {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

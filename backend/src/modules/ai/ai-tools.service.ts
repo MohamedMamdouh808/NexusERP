@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type { AiActionType, AiEntityLink } from '@nexuserp/shared';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import type { ProviderToolDefinition } from './ai-provider.service';
@@ -229,6 +230,54 @@ const TOOL_SPECS: readonly ToolSpec[] = [
       function: {
         name: 'list_tax_rates',
         description: 'List configured organization tax rates (e.g. VAT 14%).',
+        parameters: { type: 'object', properties: {}, additionalProperties: false },
+      },
+    },
+  },
+  {
+    requiredPermission: 'bills.read',
+    requiredModule: 'purchasing',
+    definition: {
+      type: 'function',
+      function: {
+        name: 'list_supplier_bills',
+        description: 'List Accounts Payable supplier bills and 3-way match status.',
+        parameters: {
+          type: 'object',
+          properties: {
+            status: { type: 'string', description: 'Optional filter: DRAFT, POSTED, PARTIALLY_PAID, PAID, VOID.' },
+            limit: { type: 'number', description: 'Max rows (1-15, default 10).' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  {
+    requiredPermission: 'expenses.read',
+    definition: {
+      type: 'function',
+      function: {
+        name: 'get_pnl_summary',
+        description: 'Get Profit & Loss summary (revenue, credits, expenses, net profit) for the current month or specified date range.',
+        parameters: {
+          type: 'object',
+          properties: {
+            from: { type: 'string', description: 'Start date YYYY-MM-DD (optional, defaults to start of current month).' },
+            to: { type: 'string', description: 'End date YYYY-MM-DD (optional, defaults to today).' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  {
+    requiredPermission: 'approvals.read',
+    definition: {
+      type: 'function',
+      function: {
+        name: 'list_pending_approvals',
+        description: 'List pending approval workflow requests awaiting a decision.',
         parameters: { type: 'object', properties: {}, additionalProperties: false },
       },
     },
@@ -491,6 +540,12 @@ export class AiToolsService {
         return this.listCreditNotes(ctx, args);
       case 'list_tax_rates':
         return this.listTaxRates(ctx);
+      case 'list_supplier_bills':
+        return this.listSupplierBills(ctx, args);
+      case 'get_pnl_summary':
+        return this.getPnlSummary(ctx, args);
+      case 'list_pending_approvals':
+        return this.listPendingApprovals(ctx);
       case 'propose_create_contact':
         return this.proposeCreateContact(args);
       case 'propose_create_product':
@@ -999,6 +1054,113 @@ export class AiToolsService {
         })),
       },
       links: [{ label: 'Tax Rates', path: '/settings/organization', entityType: 'page' }],
+    };
+  }
+
+  private async listSupplierBills(
+    ctx: AiAccessContext,
+    args: Record<string, unknown>,
+  ): Promise<ToolExecutionOutcome> {
+    const status = typeof args.status === 'string' ? args.status.trim().toUpperCase() : '';
+    const limit = this.clampLimit(args.limit);
+    const items = await this.prisma.supplierBill.findMany({
+      where: { organizationId: ctx.organizationId, ...(status ? { status } : {}) },
+      include: { supplier: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+    return {
+      result: {
+        count: items.length,
+        bills: items.map((b) => ({
+          number: b.number,
+          supplier: b.supplier.name,
+          status: b.status,
+          threeWayStatus: b.threeWayStatus,
+          total: b.total.toFixed(2),
+          balance: b.total.sub(b.paidAmount).toFixed(2),
+          dueDate: b.dueDate.toISOString().slice(0, 10),
+        })),
+      },
+      links: [{ label: 'Supplier Bills', path: '/purchasing/bills', entityType: 'page' }],
+    };
+  }
+
+  private async getPnlSummary(
+    ctx: AiAccessContext,
+    args: Record<string, unknown>,
+  ): Promise<ToolExecutionOutcome> {
+    const now = new Date();
+    const defaultFrom = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
+    const defaultTo = now.toISOString().slice(0, 10);
+    const from = typeof args.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.from) ? args.from : defaultFrom;
+    const to = typeof args.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.to) ? args.to : defaultTo;
+    const fromDate = new Date(`${from}T00:00:00.000Z`);
+    const toDate = new Date(`${to}T00:00:00.000Z`);
+
+    const [invoices, credits, expenses] = await Promise.all([
+      this.prisma.invoice.aggregate({
+        where: {
+          organizationId: ctx.organizationId,
+          status: { in: ['ISSUED', 'PARTIALLY_PAID', 'PAID'] },
+          issueDate: { gte: fromDate, lte: toDate },
+        },
+        _sum: { total: true },
+      }),
+      this.prisma.creditNote.aggregate({
+        where: {
+          organizationId: ctx.organizationId,
+          status: 'ISSUED',
+          issueDate: { gte: fromDate, lte: toDate },
+        },
+        _sum: { total: true },
+      }),
+      this.prisma.expense.aggregate({
+        where: {
+          organizationId: ctx.organizationId,
+          expenseDate: { gte: fromDate, lte: toDate },
+        },
+        _sum: { total: true },
+      }),
+    ]);
+
+    const rev = invoices._sum.total ?? new Prisma.Decimal(0);
+    const cr = credits._sum.total ?? new Prisma.Decimal(0);
+    const exp = expenses._sum.total ?? new Prisma.Decimal(0);
+    const netRev = rev.sub(cr);
+    return {
+      result: {
+        from,
+        to,
+        grossRevenue: rev.toFixed(2),
+        creditNotes: cr.toFixed(2),
+        netRevenue: netRev.toFixed(2),
+        operatingExpenses: exp.toFixed(2),
+        netOperatingResult: netRev.sub(exp).toFixed(2),
+      },
+      links: [{ label: 'Financial Reports', path: '/reports', entityType: 'page' }],
+    };
+  }
+
+  private async listPendingApprovals(ctx: AiAccessContext): Promise<ToolExecutionOutcome> {
+    const items = await this.prisma.approvalRequest.findMany({
+      where: { organizationId: ctx.organizationId, status: 'PENDING' },
+      include: { rule: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 15,
+    });
+    return {
+      result: {
+        count: items.length,
+        requests: items.map((r) => ({
+          id: r.id,
+          entityNumber: r.entityNumber,
+          entityType: r.entityType,
+          ruleName: r.rule.name,
+          requestedAmount: r.requestedAmount.toFixed(2),
+        })),
+      },
+      links: [{ label: 'Approvals Inbox', path: '/approvals', entityType: 'page' }],
     };
   }
 

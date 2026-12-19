@@ -26,3 +26,7 @@ export * from './taxes/index.js';
 export * from './quotes/index.js';
 export * from './transfers/index.js';
 export * from './returns/index.js';
+export * from './ap/index.js';
+export * from './expenses/index.js';
+export * from './approvals/index.js';
+export * from './email/index.js';

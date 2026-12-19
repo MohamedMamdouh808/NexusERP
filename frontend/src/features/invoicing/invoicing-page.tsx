@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CREDIT_NOTE_PERMISSIONS,
+  EXPENSE_PERMISSIONS,
   INVOICING_PERMISSIONS,
   PAYMENT_PERMISSIONS,
 } from '@nexuserp/shared';
@@ -38,6 +39,7 @@ import type {
 } from '../../services/catalog-service';
 import { SavedViews } from '../../components/ui/saved-views';
 import { CreditNotesTab } from './credit-notes-tab';
+import { ExpensesTab } from './expenses-tab';
 import { describeFailure } from './errors';
 import { OverdueMarker } from './overdue-marker';
 import { useCreateInvoice, useInvoices, useInvoicableOrders, usePayments } from './use-invoicing';
@@ -53,7 +55,9 @@ export function InvoicingPage() {
     ? 'payments'
     : location.pathname.startsWith('/invoicing/credit-notes')
       ? 'credit-notes'
-      : 'invoices';
+      : location.pathname.startsWith('/invoicing/expenses')
+        ? 'expenses'
+        : 'invoices';
   const { t } = useTranslation();
   const currency = useOrganizationCurrency();
   const session = useSession();
@@ -61,6 +65,7 @@ export function InvoicingPage() {
   const canIssue = hasPermission(session, INVOICING_PERMISSIONS.issue);
   const canVoid = hasPermission(session, INVOICING_PERMISSIONS.void);
   const canReadCredits = hasPermission(session, CREDIT_NOTE_PERMISSIONS.read);
+  const canReadExpenses = hasPermission(session, EXPENSE_PERMISSIONS.read);
   // Recording a payment needs the payment itself AND the invoice balances the
   // allocation is chosen from; the form states the same pair.
   const canRecordPayment =
@@ -72,6 +77,9 @@ export function InvoicingPage() {
     { key: 'payments', label: t('invoicing.page.tabs.payments'), path: '/invoicing/payments' },
     ...(canReadCredits
       ? [{ key: 'credit-notes', label: t('invoicing.page.tabs.creditNotes'), path: '/invoicing/credit-notes' }]
+      : []),
+    ...(canReadExpenses
+      ? [{ key: 'expenses', label: t('invoicing.page.tabs.expenses'), path: '/invoicing/expenses' }]
       : []),
   ];
   const [params, setParams] = useSearchParams();
@@ -841,6 +849,7 @@ export function InvoicingPage() {
           </>
         )}
         {active === 'credit-notes' && <CreditNotesTab />}
+        {active === 'expenses' && <ExpensesTab />}
       </Card>
       <Dialog
         open={createOpen}

@@ -58,6 +58,10 @@ export const AUDIT_ACTIONS = {
   purchaseOrdersConfirmed: 'purchase_orders.confirmed',
   purchaseOrdersCancelled: 'purchase_orders.cancelled',
   goodsReceiptsPosted: 'goods_receipts.posted',
+  supplierBillsCreated: 'supplier_bills.created',
+  supplierBillsPosted: 'supplier_bills.posted',
+  supplierBillsVoided: 'supplier_bills.voided',
+  vendorPaymentsRecorded: 'vendor_payments.recorded',
 
   // Sales
   salesOrdersCreated: 'sales_orders.created',
@@ -82,6 +86,8 @@ export const AUDIT_ACTIONS = {
   creditNotesIssued: 'credit_notes.issued',
   paymentsRecorded: 'payments.recorded',
   paymentsReversed: 'payments.reversed',
+  expensesCreated: 'expenses.created',
+  expensesDeleted: 'expenses.deleted',
 
   // Organizations (organization settings feature, P0-F002)
   organizationsUpdated: 'organizations.updated',
@@ -89,6 +95,12 @@ export const AUDIT_ACTIONS = {
   taxesCreated: 'taxes.created',
   taxesUpdated: 'taxes.updated',
   taxesStatusChanged: 'taxes.status_changed',
+  approvalRulesSaved: 'approvals.rule_saved',
+  approvalRequested: 'approvals.requested',
+  approvalApproved: 'approvals.approved',
+  approvalRejected: 'approvals.rejected',
+  emailQueued: 'email.queued',
+  emailDispatched: 'email.dispatched',
 } as const;
 
 /** The type of a single audit action code value. */

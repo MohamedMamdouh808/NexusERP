@@ -158,6 +158,11 @@ model User {
   creditNotesIssued CreditNote[] @relation("credit_note_issued_by")
   salesReturnsCreated SalesReturn[] @relation("sales_return_created_by")
   salesReturnsReceived SalesReturn[] @relation("sales_return_received_by")
+  supplierBillsCreated SupplierBill[] @relation("supplier_bill_created_by")
+  vendorPaymentsRecorded VendorPayment[] @relation("vendor_payment_recorded_by")
+  expensesCreated Expense[] @relation("expense_created_by")
+  approvalRequestsCreated ApprovalRequest[] @relation("approval_requested_by")
+  approvalRequestsDecided ApprovalRequest[] @relation("approval_decided_by")
 
   @@map("users")
 }
@@ -221,6 +226,13 @@ model Organization {
   creditNoteLines CreditNoteLine[]
   salesReturns SalesReturn[]
   salesReturnLines SalesReturnLine[]
+  supplierBills SupplierBill[]
+  supplierBillLines SupplierBillLine[]
+  vendorPayments VendorPayment[]
+  expenseCategories ExpenseCategory[]
+  expenses Expense[]
+  approvalRules ApprovalRule[]
+  approvalRequests ApprovalRequest[]
   organizationModules OrganizationModule[]
 
   @@map("organizations")
@@ -576,6 +588,8 @@ model Contact {
   quotations     Quotation[]
   creditNotes    CreditNote[]
   salesReturns   SalesReturn[]
+  supplierBills  SupplierBill[]
+  vendorPayments VendorPayment[]
   @@map("contacts")
 }
 
@@ -651,6 +665,7 @@ model Product {
   stockTransferLines StockTransferLine[]
   creditNoteLines    CreditNoteLine[]
   salesReturnLines   SalesReturnLine[]
+  supplierBillLines  SupplierBillLine[]
 
   @@unique([organizationId, id], map: "products_organization_id_id_key")
   @@index([organizationId, isArchived], map: "products_org_archived_idx")
@@ -699,6 +714,7 @@ model PurchaseOrder {
 
   lines   PurchaseOrderLine[]
   receipts GoodsReceipt[]
+  supplierBills SupplierBill[]
 
   @@unique([organizationId, number], map: "purchase_orders_organization_id_number_key")
   @@unique([organizationId, id], map: "purchase_orders_organization_id_id_key")
@@ -1574,5 +1590,186 @@ model CreditNoteLine {
   @@unique([organizationId, creditNoteId, productId], map: "credit_note_lines_org_cn_product_key")
   @@index([organizationId, creditNoteId], map: "credit_note_lines_org_cn_idx")
   @@map("credit_note_lines")
+}
+
+// ---------------------------------------------------------------------------
+// Wave 2: Accounts Payable (Bills/Vendor Payments), Expenses, Approvals
+// ---------------------------------------------------------------------------
+
+/// Supplier bill (Accounts Payable) optionally matched 3-way against a PO & GRNs.
+model SupplierBill {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @map("organization_id") @db.Uuid
+  /// BILL- followed by six digits; unique within the organization.
+  number             String   @db.VarChar(32)
+  supplierId         String   @map("supplier_id") @db.Uuid
+  purchaseOrderId    String?  @map("purchase_order_id") @db.Uuid
+  supplierInvoiceRef String   @default("") @map("supplier_invoice_ref") @db.VarChar(120)
+  /// DRAFT, POSTED, PARTIALLY_PAID, PAID or VOID.
+  status             String   @default("DRAFT") @db.VarChar(24)
+  /// NOT_APPLICABLE, MATCHED or VARIANCE.
+  threeWayStatus     String   @default("NOT_APPLICABLE") @map("three_way_status") @db.VarChar(24)
+  billDate           DateTime @map("bill_date") @db.Date
+  dueDate            DateTime @map("due_date") @db.Date
+  subtotal           Decimal  @default(0) @db.Decimal(14, 2)
+  taxAmount          Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  total              Decimal  @default(0) @db.Decimal(14, 2)
+  paidAmount         Decimal  @default(0) @map("paid_amount") @db.Decimal(14, 2)
+  notes              String   @default("") @db.VarChar(1000)
+  version            Int      @default(1)
+  createdById        String   @map("created_by") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  supplier      Contact            @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
+  purchaseOrder PurchaseOrder?     @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: SetNull)
+  createdBy     User               @relation("supplier_bill_created_by", fields: [createdById], references: [id], onDelete: Restrict)
+  lines         SupplierBillLine[]
+  payments      VendorPayment[]
+
+  @@unique([organizationId, number], map: "supplier_bills_org_number_key")
+  @@unique([organizationId, id], map: "supplier_bills_organization_id_id_key")
+  @@index([organizationId, status, dueDate], map: "supplier_bills_org_status_due_idx")
+  @@index([organizationId, supplierId], map: "supplier_bills_org_supplier_idx")
+  @@map("supplier_bills")
+}
+
+model SupplierBillLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  supplierBillId  String   @map("supplier_bill_id") @db.Uuid
+  productId       String?  @map("product_id") @db.Uuid
+  description     String   @db.VarChar(240)
+  quantity        Decimal  @db.Decimal(14, 3)
+  unitCost        Decimal  @map("unit_cost") @db.Decimal(14, 4)
+  taxRateSnapshot Decimal  @default(0) @map("tax_rate_snapshot") @db.Decimal(14, 4)
+  taxAmount       Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  lineTotal       Decimal  @map("line_total") @db.Decimal(14, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  supplierBill SupplierBill @relation(fields: [organizationId, supplierBillId], references: [organizationId, id], onDelete: Cascade)
+  product      Product?     @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: SetNull)
+
+  @@index([organizationId, supplierBillId], map: "supplier_bill_lines_org_bill_idx")
+  @@map("supplier_bill_lines")
+}
+
+/// Payment recorded to a supplier against a posted bill.
+model VendorPayment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  /// VPAY- followed by six digits; unique within the organization.
+  number         String   @db.VarChar(32)
+  supplierId     String   @map("supplier_id") @db.Uuid
+  supplierBillId String   @map("supplier_bill_id") @db.Uuid
+  amount         Decimal  @db.Decimal(14, 2)
+  paymentDate    DateTime @map("payment_date") @db.Date
+  method         String   @db.VarChar(24)
+  reference      String   @default("") @db.VarChar(120)
+  notes          String   @default("") @db.VarChar(500)
+  recordedById   String   @map("recorded_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  supplier     Contact      @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
+  supplierBill SupplierBill @relation(fields: [organizationId, supplierBillId], references: [organizationId, id], onDelete: Restrict)
+  recordedBy   User         @relation("vendor_payment_recorded_by", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, number], map: "vendor_payments_org_number_key")
+  @@index([organizationId, supplierBillId], map: "vendor_payments_org_bill_idx")
+  @@index([organizationId, paymentDate], map: "vendor_payments_org_date_idx")
+  @@map("vendor_payments")
+}
+
+/// Operating expense category (e.g. Rent, Utilities, Payroll, Marketing).
+model ExpenseCategory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(80)
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  expenses     Expense[]
+
+  @@unique([organizationId, name], map: "expense_categories_org_name_key")
+  @@unique([organizationId, id], map: "expense_categories_organization_id_id_key")
+  @@map("expense_categories")
+}
+
+/// Operating expense logged for P&L reporting.
+model Expense {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  /// EXP- followed by six digits; unique within the organization.
+  number         String   @db.VarChar(32)
+  categoryId     String   @map("category_id") @db.Uuid
+  vendorName     String   @map("vendor_name") @db.VarChar(160)
+  expenseDate    DateTime @map("expense_date") @db.Date
+  amount         Decimal  @db.Decimal(14, 2)
+  taxAmount      Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  total          Decimal  @db.Decimal(14, 2)
+  paymentMethod  String   @default("BANK_TRANSFER") @map("payment_method") @db.VarChar(24)
+  reference      String   @default("") @db.VarChar(120)
+  notes          String   @default("") @db.VarChar(1000)
+  createdById    String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  category     ExpenseCategory @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
+  createdBy    User            @relation("expense_created_by", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, number], map: "expenses_org_number_key")
+  @@index([organizationId, expenseDate], map: "expenses_org_date_idx")
+  @@index([organizationId, categoryId], map: "expenses_org_category_idx")
+  @@map("expenses")
+}
+
+/// Configurable threshold approval rule.
+model ApprovalRule {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  name            String   @db.VarChar(120)
+  entityType      String   @map("entity_type") @db.VarChar(32)
+  metric          String   @db.VarChar(32)
+  threshold       Decimal  @db.Decimal(14, 2)
+  approverRoleKey String   @default("administrator") @map("approver_role_key") @db.VarChar(60)
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requests     ApprovalRequest[]
+
+  @@index([organizationId, entityType, isActive], map: "approval_rules_org_entity_active_idx")
+  @@map("approval_rules")
+}
+
+/// Document approval request created when a record exceeds an active ApprovalRule.
+model ApprovalRequest {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @map("organization_id") @db.Uuid
+  ruleId          String    @map("rule_id") @db.Uuid
+  entityType      String    @map("entity_type") @db.VarChar(32)
+  entityId        String    @map("entity_id") @db.Uuid
+  entityNumber    String    @map("entity_number") @db.VarChar(64)
+  requestedAmount Decimal   @default(0) @map("requested_amount") @db.Decimal(14, 2)
+  /// PENDING, APPROVED or REJECTED.
+  status          String    @default("PENDING") @db.VarChar(24)
+  requestedById   String    @map("requested_by") @db.Uuid
+  decidedById     String?   @map("decided_by") @db.Uuid
+  decisionNote    String    @default("") @map("decision_note") @db.VarChar(500)
+  decidedAt       DateTime? @map("decided_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rule         ApprovalRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  requestedBy  User         @relation("approval_requested_by", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy    User?        @relation("approval_decided_by", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status, createdAt], map: "approval_requests_org_status_created_idx")
+  @@map("approval_requests")
 }
 

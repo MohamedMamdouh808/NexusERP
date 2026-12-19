@@ -126,6 +126,9 @@ const OrganizationPage = lazy(() =>
     default: m.OrganizationPage,
   })),
 );
+const ApprovalsPage = lazy(() =>
+  import('../features/approvals/approvals-page').then((m) => ({ default: m.ApprovalsPage })),
+);
 const UsersPage = lazy(() =>
   import('../features/administration/users-page').then((m) => ({ default: m.UsersPage })),
 );
@@ -253,6 +256,8 @@ export const routes: RouteObject[] = [
   { path: '/inventory/warehouses', element: shell(<InventoryPage />) },
   { path: '/purchasing', element: shell(<PurchasingPage />) },
   { path: '/purchasing/receipts', element: shell(<PurchasingPage />) },
+  { path: '/purchasing/bills', element: shell(<PurchasingPage />) },
+  { path: '/purchasing/payments', element: shell(<PurchasingPage />) },
   { path: '/purchasing/new', element: shell(<PurchaseOrderNewPage />) },
   { path: '/purchasing/:id', element: shell(<PurchaseOrderDetailPage />) },
   { path: '/purchasing/:id/edit', element: shell(<PurchaseOrderEditPage />) },
@@ -269,11 +274,13 @@ export const routes: RouteObject[] = [
   { path: '/sales/:id/edit', element: shell(<SalesOrderEditPage />) },
   { path: '/invoicing', element: shell(<InvoicingPage />) },
   { path: '/invoicing/credit-notes', element: shell(<InvoicingPage />) },
+  { path: '/invoicing/expenses', element: shell(<InvoicingPage />) },
   { path: '/invoicing/payments', element: shell(<InvoicingPage />) },
   { path: '/invoicing/payments/new', element: shell(<PaymentFormPage />) },
   { path: '/invoicing/payments/:id', element: shell(<PaymentDetailPage />) },
   { path: '/invoicing/:id', element: shell(<InvoiceDetailPage />) },
   { path: '/settings/organization', element: shell(<OrganizationPage />) },
+  { path: '/approvals', element: shell(<ApprovalsPage />) },
   { path: '/users', element: shell(<UsersPage />) },
   { path: '/users/invitations', element: shell(<InvitationsPage />) },
   { path: '/users/roles', element: shell(<UsersPage />) },

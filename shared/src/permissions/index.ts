@@ -72,6 +72,9 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   // Purchasing
   { code: 'purchasing.read', module: 'purchasing', description: 'View purchase orders and receipts' },
   { code: 'purchasing.write', module: 'purchasing', description: 'Create, confirm and cancel purchase orders' },
+  { code: 'bills.read', module: 'purchasing', description: 'View supplier bills and AP aging' },
+  { code: 'bills.write', module: 'purchasing', description: 'Create, post and void supplier bills' },
+  { code: 'bills.pay', module: 'purchasing', description: 'Record vendor payments against supplier bills' },
 
   // Sales
   { code: 'sales.read', module: 'sales', description: 'View sales orders' },
@@ -89,6 +92,8 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   { code: 'invoices.void', module: 'invoices', description: 'Void an issued invoice with a reason' },
   { code: 'credits.read', module: 'invoices', description: 'View customer credit notes' },
   { code: 'credits.issue', module: 'invoices', description: 'Create and issue credit notes against invoices' },
+  { code: 'expenses.read', module: 'invoices', description: 'View operating expenses and profit-and-loss report' },
+  { code: 'expenses.write', module: 'invoices', description: 'Create and manage operating expenses and categories' },
 
   // Payments
   { code: 'payments.read', module: 'payments', description: 'View payments and allocations' },
@@ -105,6 +110,9 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   { code: 'settings.manage', module: 'settings', description: 'Change organization settings and modules' },
   { code: 'taxes.read', module: 'settings', description: 'View configured tax rates' },
   { code: 'taxes.manage', module: 'settings', description: 'Create, edit and manage organization tax rates' },
+  { code: 'approvals.read', module: 'settings', description: 'View approval rules and approval requests' },
+  { code: 'approvals.manage', module: 'settings', description: 'Configure approval rules and approve or reject requests' },
+  { code: 'email.manage', module: 'settings', description: 'View email outbox and dispatch queued emails' },
 
   // AI Assistant
   { code: 'ai.use', module: 'ai', description: 'Use the AI Helper for live queries and draft actions' },
@@ -166,6 +174,8 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = [
           code !== 'roles.manage' &&
           code !== 'settings.manage' &&
           code !== 'taxes.manage' &&
+          code !== 'approvals.manage' &&
+          code !== 'email.manage' &&
           code !== 'ai.use',
       ),
   },
@@ -206,6 +216,9 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = [
       'inventory.read',
       'purchasing.read',
       'purchasing.write',
+      'bills.read',
+      'bills.write',
+      'taxes.read',
     ],
   },
 ] as const;

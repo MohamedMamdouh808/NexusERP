@@ -26,6 +26,10 @@ import { AiModule } from './modules/ai/ai.module';
 import { TaxesModule } from './modules/taxes/taxes.module';
 import { QuotesModule } from './modules/quotes/quotes.module';
 import { ReturnsModule } from './modules/returns/returns.module';
+import { ApprovalsModule } from './modules/approvals/approvals.module';
+import { EmailDispatchModule } from './modules/email-dispatch/email-dispatch.module';
+import { ApModule } from './modules/ap/ap.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
 
 /**
  * The application root.
@@ -64,6 +68,10 @@ import { ReturnsModule } from './modules/returns/returns.module';
     TaxesModule,
     QuotesModule,
     ReturnsModule,
+    ApprovalsModule,
+    EmailDispatchModule,
+    ApModule,
+    ExpensesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

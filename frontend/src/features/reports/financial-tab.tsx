@@ -22,6 +22,7 @@ import {
 } from '../../services/reports-client';
 import type { DateRange } from './date-range-selector';
 import { ChartEmptyState } from './chart-empty-state';
+import { PnlApPanel } from './pnl-ap-panel';
 
 function marginTone(marginPercent: string | null): 'success' | 'warning' | 'destructive' | 'neutral' {
   if (marginPercent === null) return 'neutral';
@@ -372,6 +373,7 @@ export function FinancialTab({ range }: { readonly range: DateRange }) {
           </div>
         </Card>
       </div>
+      <PnlApPanel />
     </div>
   );
 }
