@@ -6,6 +6,7 @@
 const common = {
   actions: {
     save: 'حفظ',
+    more: 'المزيد',
     saving: 'جارٍ الحفظ…',
     create: 'إنشاء',
     creating: 'جارٍ الإنشاء…',

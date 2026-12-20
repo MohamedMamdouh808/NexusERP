@@ -7,6 +7,7 @@
 export default {
   actions: {
     save: 'Save',
+    more: 'More',
     saving: 'Saving…',
     create: 'Create',
     creating: 'Creating…',
