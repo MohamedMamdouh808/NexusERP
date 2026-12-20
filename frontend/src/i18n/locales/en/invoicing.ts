@@ -367,4 +367,11 @@ export default {
       actions: 'Actions',
     },
   },
+  einvoice: {
+    title: 'Regional e-invoicing exports',
+    description: 'Download structured payloads for ZATCA (Phase 1/2 TLV QR + UBL 2.1 XML) and Egypt ETA (v1.0 JSON).',
+    downloadZatca: 'Export ZATCA XML',
+    downloadEta: 'Export Egypt ETA JSON',
+    qrCaption: 'ZATCA TLV Base64 QR code preview (Tags 1–5).',
+  },
 };

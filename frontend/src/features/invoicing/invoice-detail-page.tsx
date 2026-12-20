@@ -10,6 +10,7 @@ import {
   buildInvoiceQrPayload,
 } from '@nexuserp/shared';
 import { PageHeader } from '../../components/shell/page-header';
+import { EinvoicingCard } from './einvoicing-card';
 import {
   Badge,
   Button,
@@ -650,6 +651,7 @@ export function InvoiceDetailPage() {
           {creditError && <p className="form-error" role="alert">{creditError}</p>}
         </div>
       </Dialog>
+      <EinvoicingCard invoiceId={invoice.id} />
       <ToastStack toasts={toasts} onDismiss={dismiss} />
     </section>
   );

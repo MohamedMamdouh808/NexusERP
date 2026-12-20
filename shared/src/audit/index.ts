@@ -105,6 +105,11 @@ export const AUDIT_ACTIONS = {
   crmLeadCreated: 'crm.lead_created',
   crmLeadConverted: 'crm.lead_converted',
   priceListSaved: 'pricelists.saved',
+  lotSaved: 'lots.saved',
+  workOrderCompleted: 'manufacturing.work_order_completed',
+  exchangeRateSaved: 'currencies.rate_saved',
+  portalTokenSaved: 'portal.token_saved',
+  einvoiceExported: 'einvoicing.exported',
 } as const;
 
 /** The type of a single audit action code value. */

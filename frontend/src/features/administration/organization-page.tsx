@@ -9,6 +9,7 @@ import { EmailOutboxCard } from './email-outbox-card';
 import { GeneralCard } from './general-card';
 import { ModulesCard } from './modules-card';
 import { TaxesCard } from './taxes-card';
+import { CurrenciesCard, PortalLinksCard } from './wave4-settings-cards';
 
 /**
  * Organization settings: General and Modules cards (P0-F002).
@@ -38,6 +39,8 @@ export function OrganizationPage() {
       <GeneralCard onToast={toast} />
       <ModulesCard onToast={toast} />
       <TaxesCard onToast={toast} />
+      <CurrenciesCard onToast={toast} />
+      <PortalLinksCard onToast={toast} />
       <ApprovalsCard onToast={toast} />
       <EmailOutboxCard onToast={toast} />
       <ToastStack toasts={toasts} onDismiss={dismiss} />

@@ -165,6 +165,8 @@ model User {
   approvalRequestsDecided ApprovalRequest[] @relation("approval_decided_by")
   crmLeadsCreated         CrmLead[]         @relation("crm_lead_created_by")
   posSalesCreated         PosSale[]         @relation("pos_sale_created_by")
+  workOrdersCreated       WorkOrder[]       @relation("work_order_created_by")
+  portalTokensCreated     PortalToken[]     @relation("portal_token_created_by")
 
   @@map("users")
 }
@@ -240,6 +242,12 @@ model Organization {
   crmLeads CrmLead[]
   posSales PosSale[]
   posSaleLines PosSaleLine[]
+  inventoryLots InventoryLot[]
+  boms BillOfMaterial[]
+  bomComponents BomComponent[]
+  workOrders WorkOrder[]
+  exchangeRates ExchangeRate[]
+  portalTokens PortalToken[]
   organizationModules OrganizationModule[]
 
   @@map("organizations")
@@ -457,6 +465,8 @@ model Warehouse {
   transfersIn    StockTransfer[] @relation("transfer_dest_warehouse")
   salesReturns   SalesReturn[]
   posSales       PosSale[]
+  inventoryLots  InventoryLot[]
+  workOrders     WorkOrder[]
 
   @@unique([organizationId, id], map: "warehouses_organization_id_id_key")
   @@index([organizationId])
@@ -602,6 +612,7 @@ model Contact {
   vendorPayments VendorPayment[]
   crmLeads       CrmLead[]
   posSales       PosSale[]
+  portalTokens   PortalToken[]
   @@map("contacts")
 }
 
@@ -680,6 +691,9 @@ model Product {
   supplierBillLines  SupplierBillLine[]
   priceListItems     PriceListItem[]
   posSaleLines       PosSaleLine[]
+  inventoryLots      InventoryLot[]
+  bomsFinished       BillOfMaterial[] @relation("bom_finished_product")
+  bomComponents      BomComponent[]   @relation("bom_component_product")
 
   @@unique([organizationId, id], map: "products_organization_id_id_key")
   @@index([organizationId, isArchived], map: "products_org_archived_idx")
@@ -1919,5 +1933,141 @@ model PosSaleLine {
 
   @@index([organizationId, posSaleId], map: "pos_sale_lines_org_sale_idx")
   @@map("pos_sale_lines")
+}
+
+// ---------------------------------------------------------------------------
+// Wave 4: Lots/Serials, Light Manufacturing (BOM/Work Orders), Multi-Currency, Portal
+// ---------------------------------------------------------------------------
+
+/// Batch/lot, serial number, and expiry tracking record (FEFO ordered).
+model InventoryLot {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @map("organization_id") @db.Uuid
+  warehouseId     String    @map("warehouse_id") @db.Uuid
+  productId       String    @map("product_id") @db.Uuid
+  lotNumber       String    @map("lot_number") @db.VarChar(80)
+  quantity        Decimal   @db.Decimal(14, 3)
+  isSerial        Boolean   @default(false) @map("is_serial")
+  /// AVAILABLE, DEPLETED, RECALLED or EXPIRED.
+  status          String    @default("AVAILABLE") @db.VarChar(24)
+  manufactureDate DateTime? @map("manufacture_date") @db.Date
+  expiryDate      DateTime? @map("expiry_date") @db.Date
+  notes           String    @default("") @db.VarChar(400)
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  warehouse    Warehouse    @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  product      Product      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, warehouseId, productId, lotNumber], map: "inventory_lots_org_wh_prod_lot_key")
+  @@index([organizationId, expiryDate], map: "inventory_lots_org_expiry_idx")
+  @@index([organizationId, status], map: "inventory_lots_org_status_idx")
+  @@map("inventory_lots")
+}
+
+/// Bill of Materials defining raw components required to assemble a finished product.
+model BillOfMaterial {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  name              String   @db.VarChar(120)
+  finishedProductId String   @map("finished_product_id") @db.Uuid
+  yieldQuantity     Decimal  @default(1) @map("yield_quantity") @db.Decimal(14, 3)
+  notes             String   @default("") @db.VarChar(400)
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  finishedProduct Product        @relation("bom_finished_product", fields: [organizationId, finishedProductId], references: [organizationId, id], onDelete: Restrict)
+  components      BomComponent[]
+  workOrders      WorkOrder[]
+
+  @@unique([organizationId, name], map: "boms_org_name_key")
+  @@unique([organizationId, id], map: "boms_organization_id_id_key")
+  @@map("boms")
+}
+
+model BomComponent {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @map("organization_id") @db.Uuid
+  bomId              String   @map("bom_id") @db.Uuid
+  componentProductId String   @map("component_product_id") @db.Uuid
+  quantity           Decimal  @db.Decimal(14, 3)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  bom              BillOfMaterial @relation(fields: [organizationId, bomId], references: [organizationId, id], onDelete: Cascade)
+  componentProduct Product        @relation("bom_component_product", fields: [organizationId, componentProductId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, bomId, componentProductId], map: "bom_components_org_bom_prod_key")
+  @@map("bom_components")
+}
+
+/// Manufacturing / assembly work order consuming BOM components into finished stock.
+model WorkOrder {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  /// WO- followed by six digits; unique within the organization.
+  number         String    @db.VarChar(32)
+  bomId          String    @map("bom_id") @db.Uuid
+  warehouseId    String    @map("warehouse_id") @db.Uuid
+  targetQuantity Decimal   @map("target_quantity") @db.Decimal(14, 3)
+  /// DRAFT, COMPLETED or CANCELLED.
+  status         String    @default("DRAFT") @db.VarChar(24)
+  notes          String    @default("") @db.VarChar(400)
+  version        Int       @default(1)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdById    String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  bom          BillOfMaterial @relation(fields: [organizationId, bomId], references: [organizationId, id], onDelete: Restrict)
+  warehouse    Warehouse      @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  createdBy    User           @relation("work_order_created_by", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, number], map: "work_orders_org_number_key")
+  @@index([organizationId, status, createdAt], map: "work_orders_org_status_created_idx")
+  @@map("work_orders")
+}
+
+/// Organization exchange rate relative to its base currency.
+model ExchangeRate {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  currencyCode   String   @map("currency_code") @db.VarChar(3)
+  rateToBase     Decimal  @map("rate_to_base") @db.Decimal(14, 4)
+  effectiveDate  DateTime @map("effective_date") @db.Date
+  source         String   @default("MANUAL") @db.VarChar(24)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, currencyCode, effectiveDate], map: "exchange_rates_org_curr_date_key")
+  @@index([organizationId, currencyCode], map: "exchange_rates_org_curr_idx")
+  @@map("exchange_rates")
+}
+
+/// Magic-link token granting scoped self-service read (+ quote accept) portal access.
+model PortalToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  contactId      String    @map("contact_id") @db.Uuid
+  tokenHash      String    @unique(map: "portal_tokens_hash_key") @map("token_hash") @db.VarChar(64)
+  label          String    @default("Customer portal link") @db.VarChar(120)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdById    String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contact      Contact      @relation(fields: [organizationId, contactId], references: [organizationId, id], onDelete: Cascade)
+  createdBy    User         @relation("portal_token_created_by", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, contactId], map: "portal_tokens_org_contact_idx")
+  @@map("portal_tokens")
 }
 

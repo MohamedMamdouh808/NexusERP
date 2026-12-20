@@ -367,6 +367,13 @@ const invoicing = {
       actions: 'الإجراءات',
     },
   },
+  einvoice: {
+    title: 'تصدير الفاتورة الإلكترونية الإقليمية',
+    description: 'حمّل ملفات منظمة لهيئة الزكاة والضريبة ZATCA (رمز QR بصيغة TLV + ملف UBL 2.1 XML) ومنظومة الفاتورة المصرية ETA (JSON v1.0).',
+    downloadZatca: 'تصدير ZATCA XML',
+    downloadEta: 'تصدير Egypt ETA JSON',
+    qrCaption: 'معاينة رمز QR بصيغة ZATCA TLV Base64.',
+  },
 };
 
 export default invoicing;

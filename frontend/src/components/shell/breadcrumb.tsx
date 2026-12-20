@@ -34,6 +34,8 @@ const SEGMENT_LABEL_KEYS: Record<string, string> = {
   quotes: 'sales.page.tabs.quotes',
   returns: 'sales.page.tabs.returns',
   transfers: 'inventory.tabs.transfers',
+  lots: 'inventory.tabs.lots',
+  manufacturing: 'inventory.tabs.manufacturing',
   'credit-notes': 'invoicing.page.tabs.creditNotes',
   expenses: 'invoicing.page.tabs.expenses',
   bills: 'purchasing.page.tabs.bills',

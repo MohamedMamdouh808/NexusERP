@@ -33,6 +33,11 @@ import { ExpensesModule } from './modules/expenses/expenses.module';
 import { PriceListsModule } from './modules/pricelists/pricelists.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { PosModule } from './modules/pos/pos.module';
+import { LotsModule } from './modules/lots/lots.module';
+import { ManufacturingModule } from './modules/manufacturing/manufacturing.module';
+import { CurrenciesModule } from './modules/currencies/currencies.module';
+import { PortalModule } from './modules/portal/portal.module';
+import { EinvoicingModule } from './modules/einvoicing/einvoicing.module';
 
 /**
  * The application root.
@@ -78,6 +83,11 @@ import { PosModule } from './modules/pos/pos.module';
     PriceListsModule,
     CrmModule,
     PosModule,
+    LotsModule,
+    ManufacturingModule,
+    CurrenciesModule,
+    PortalModule,
+    EinvoicingModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

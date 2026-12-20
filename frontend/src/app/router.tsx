@@ -50,6 +50,9 @@ const CrmPage = lazy(() =>
 const PriceListsPage = lazy(() =>
   import('../features/products/price-lists-page').then((m) => ({ default: m.PriceListsPage })),
 );
+const PublicPortalPage = lazy(() =>
+  import('../features/portal/public-portal-page').then((m) => ({ default: m.PublicPortalPage })),
+);
 const OverviewPage = lazy(() =>
   import('../features/overview/dashboard-page').then((m) => ({ default: m.OverviewPage })),
 );
@@ -237,6 +240,7 @@ export const routes: RouteObject[] = [
   { path: '/forgot-password', element: publicRoute(<ForgotPasswordPage />) },
   { path: '/reset-password', element: publicRoute(<ResetPasswordPage />) },
   { path: '/accept-invitation', element: publicRoute(<AcceptInvitationPage />) },
+  { path: '/portal/:token', element: publicRoute(<PublicPortalPage />) },
   { path: '/', element: shell(<OverviewPage />) },
   { path: '/health', element: shell(<HealthRoute />) },
   ...(DevGallery
@@ -263,6 +267,8 @@ export const routes: RouteObject[] = [
   { path: '/inventory', element: shell(<InventoryPage />) },
   { path: '/inventory/movements', element: shell(<InventoryPage />) },
   { path: '/inventory/transfers', element: shell(<InventoryPage />) },
+  { path: '/inventory/lots', element: shell(<InventoryPage />) },
+  { path: '/inventory/manufacturing', element: shell(<InventoryPage />) },
   { path: '/inventory/warehouses', element: shell(<InventoryPage />) },
   { path: '/purchasing', element: shell(<PurchasingPage />) },
   { path: '/purchasing/receipts', element: shell(<PurchasingPage />) },

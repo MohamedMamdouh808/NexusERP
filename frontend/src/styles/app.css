@@ -6078,3 +6078,58 @@ a.doc-number:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Wave 4: Lots, Manufacturing, FX Rates, Portal, E-Invoicing */
+.wave4-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}
+
+.wave4-inline-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--spacing-sm);
+  align-items: end;
+  margin: var(--spacing-sm) 0 var(--spacing-md);
+}
+
+.wave4-einvoice-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-md);
+  margin-top: var(--spacing-md);
+  padding: var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background);
+}
+
+.wave4-einvoice-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.portal-shell {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: var(--spacing-lg) var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.portal-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.portal-header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}

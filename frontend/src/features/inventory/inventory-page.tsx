@@ -5,9 +5,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { PageHeader } from '../../components/shell/page-header';
 import { Button, Card, TabStrip } from '../../components/ui';
 import type { TabDefinition } from '../../components/ui';
-import { TRANSFER_PERMISSIONS } from '@nexuserp/shared';
+import { LOTS_PERMISSIONS, MANUFACTURING_PERMISSIONS, TRANSFER_PERMISSIONS } from '@nexuserp/shared';
 import { hasPermission, useSession } from '../../services/auth-session';
 import { StockBalancesTab } from './balances-tab';
+import { LotsTab } from './lots-tab';
+import { ManufacturingTab } from './manufacturing-tab';
 import { MovementsTab } from './movements-tab';
 import { TransfersTab } from './transfers-tab';
 import { WarehousesTab } from './warehouses-tab';
@@ -18,11 +20,19 @@ export function InventoryPage() {
   const { t } = useTranslation();
   const session = useSession();
   const canReadTransfers = hasPermission(session, TRANSFER_PERMISSIONS.read);
+  const canReadLots = hasPermission(session, LOTS_PERMISSIONS.read);
+  const canReadMfg = hasPermission(session, MANUFACTURING_PERMISSIONS.read);
   const tabs: readonly TabDefinition[] = [
     { key: 'balances', label: t('inventory.tabs.balances'), path: '/inventory' },
     { key: 'movements', label: t('inventory.tabs.movements'), path: '/inventory/movements' },
     ...(canReadTransfers
       ? [{ key: 'transfers', label: t('inventory.tabs.transfers'), path: '/inventory/transfers' }]
+      : []),
+    ...(canReadLots
+      ? [{ key: 'lots', label: t('inventory.tabs.lots'), path: '/inventory/lots' }]
+      : []),
+    ...(canReadMfg
+      ? [{ key: 'manufacturing', label: t('inventory.tabs.manufacturing'), path: '/inventory/manufacturing' }]
       : []),
     { key: 'warehouses', label: t('inventory.tabs.warehouses'), path: '/inventory/warehouses' },
   ];
@@ -55,6 +65,8 @@ export function InventoryPage() {
         {activeTab === 'balances' && <StockBalancesTab />}
         {activeTab === 'movements' && <MovementsTab />}
         {activeTab === 'transfers' && <TransfersTab />}
+        {activeTab === 'lots' && <LotsTab />}
+        {activeTab === 'manufacturing' && <ManufacturingTab />}
         {activeTab === 'warehouses' && <WarehousesTab />}
       </Card>
     </section>

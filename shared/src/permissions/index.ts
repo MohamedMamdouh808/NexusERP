@@ -122,6 +122,15 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
 
   // AI Assistant
   { code: 'ai.use', module: 'ai', description: 'Use the AI Helper for live queries and draft actions' },
+
+  // Wave 4: Lots/Serials, Light Manufacturing, Multi-Currency, Portal
+  { code: 'lots.read', module: 'inventory', description: 'View batch, lot, serial and expiry tracking' },
+  { code: 'lots.write', module: 'inventory', description: 'Create, consume and recall inventory lots' },
+  { code: 'manufacturing.read', module: 'inventory', description: 'View bills of material and work orders' },
+  { code: 'manufacturing.write', module: 'inventory', description: 'Create BOMs and complete manufacturing work orders' },
+  { code: 'currencies.read', module: 'settings', description: 'View exchange rates and currency converter' },
+  { code: 'currencies.manage', module: 'settings', description: 'Manage organization exchange rates' },
+  { code: 'portal.manage', module: 'contacts', description: 'Generate and revoke customer/supplier self-service portal links' },
 ] as const;
 
 /** Every permission code, as a set for O(1) lookup. */
@@ -213,6 +222,10 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = [
       'transfers.receive',
       'returns.read',
       'returns.process',
+      'lots.read',
+      'lots.write',
+      'manufacturing.read',
+      'manufacturing.write',
       'purchasing.read',
       'sales.read',
     ],

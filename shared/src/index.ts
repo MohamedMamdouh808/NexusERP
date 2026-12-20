@@ -33,3 +33,6 @@ export * from './email/index.js';
 export * from './pos/index.js';
 export * from './crm/index.js';
 export * from './pricelists/index.js';
+export * from './lots/index.js';
+export * from './manufacturing/index.js';
+export * from './portal/index.js';
