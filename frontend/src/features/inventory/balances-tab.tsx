@@ -254,44 +254,6 @@ export function StockBalancesTab() {
           </div>
         </div>
       )}
-      <div className="invoice-status-chips" role="group" aria-label={t('inventory.balances.toolbar.status')}>
-        <button
-          type="button"
-          className={!lowStockOnly && statusFilter === '' ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
-          aria-pressed={!lowStockOnly && statusFilter === ''}
-          onClick={() => {
-            setLowStockOnly(false);
-            setStatusFilter('');
-            setPage(1);
-          }}
-        >
-          {t('inventory.balances.toolbar.statusAll')}
-        </button>
-        <button
-          type="button"
-          className={lowStockOnly ? 'invoice-chip invoice-chip--danger invoice-chip--active' : 'invoice-chip'}
-          aria-pressed={lowStockOnly}
-          onClick={() => {
-            setStatusFilter('');
-            setLowStockOnly(!lowStockOnly);
-            setPage(1);
-          }}
-        >
-          {t('inventory.balances.toolbar.lowStockOnly')}
-        </button>
-        <button
-          type="button"
-          className={statusFilter === 'archivedWithStock' ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
-          aria-pressed={statusFilter === 'archivedWithStock'}
-          onClick={() => {
-            setLowStockOnly(false);
-            setStatusFilter(statusFilter === 'archivedWithStock' ? '' : 'archivedWithStock');
-            setPage(1);
-          }}
-        >
-          {t('inventory.balances.toolbar.statusArchivedWithStock')}
-        </button>
-      </div>
       <div className="invoice-toolbar">
         <Input
           id="balance-search"
@@ -318,11 +280,19 @@ export function StockBalancesTab() {
           id="balance-status"
           label={t('inventory.balances.toolbar.status')}
           options={[
+            { value: 'lowStock', label: t('inventory.balances.toolbar.lowStockOnly') },
             { value: 'archivedWithStock', label: t('inventory.balances.toolbar.statusArchivedWithStock') },
           ]}
-          value={statusFilter}
+          value={lowStockOnly ? 'lowStock' : statusFilter}
           onChange={(event) => {
-            setStatusFilter(event.target.value as StatusFilter);
+            const next = event.target.value;
+            if (next === 'lowStock') {
+              setStatusFilter('');
+              setLowStockOnly(true);
+            } else {
+              setLowStockOnly(false);
+              setStatusFilter(next as StatusFilter);
+            }
             setPage(1);
           }}
           placeholder={t('inventory.balances.toolbar.statusAll')}

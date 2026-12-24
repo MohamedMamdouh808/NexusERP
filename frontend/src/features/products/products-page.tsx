@@ -260,28 +260,6 @@ export function ProductsPage() {
           </div>
         </div>
       )}
-      <div className="invoice-status-chips" role="group" aria-label={t('products.list.filters.status')}>
-        {(
-          [
-            { value: 'active', label: t('common.status.active') },
-            { value: 'archived', label: t('common.status.archived') },
-            { value: 'all', label: t('products.list.filters.allStatuses') },
-          ] as const
-        ).map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            className={status === opt.value ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
-            aria-pressed={status === opt.value}
-            onClick={() => {
-              setStatus(opt.value);
-              setPage(1);
-            }}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
       {/* The filters get their own row: inside the header they compete with the
           title and the action, and the action must stay readable. */}
       <div className="products-page__toolbar">

@@ -537,44 +537,6 @@ export function InvoicingPage() {
             {figuresReady && filterNote !== null && (
               <p className="invoice-filter-note">{filterNote}</p>
             )}
-            <div className="invoice-status-chips" role="group" aria-label={t('invoicing.invoices.quickFiltersAria')}>
-              <button
-                type="button"
-                className={status === '' && !overdue ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
-                aria-pressed={status === '' && !overdue}
-                onClick={() => {
-                  setStatus('');
-                  toggleOverdue(false);
-                }}
-              >
-                {t('invoicing.invoices.allFilterChip')}
-              </button>
-              {(['DRAFT', 'ISSUED', 'PARTIALLY_PAID', 'PAID', 'VOID'] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={status === value && !overdue ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
-                  aria-pressed={status === value && !overdue}
-                  onClick={() => {
-                    setStatus(value);
-                    toggleOverdue(false);
-                  }}
-                >
-                  {t(`invoicing.status.${value}`)}
-                </button>
-              ))}
-              <button
-                type="button"
-                className={overdue ? 'invoice-chip invoice-chip--danger invoice-chip--active' : 'invoice-chip'}
-                aria-pressed={overdue}
-                onClick={() => {
-                  setStatus('');
-                  toggleOverdue(!overdue);
-                }}
-              >
-                {t('invoicing.invoices.overdueOnly')}
-              </button>
-            </div>
             <div className="invoice-toolbar">
               <Input
                 id="invoice-search"

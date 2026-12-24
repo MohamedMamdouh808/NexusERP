@@ -278,34 +278,44 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
-  padding: var(--sidebar-row-padding-block) var(--spacing-sm);
-  border-radius: var(--radius-pill);
-  color: var(--color-sidebar-text);
+  padding: 7px var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  color: var(--color-sidebar-text-muted);
   text-decoration: none;
+  font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
-  border-inline-start: 3px solid transparent;
   transition:
-    background-color var(--motion-duration-standard) var(--motion-easing-standard),
-    color var(--motion-duration-standard) var(--motion-easing-standard);
+    background-color var(--motion-duration-fast) var(--motion-easing-standard),
+    color var(--motion-duration-fast) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.sidebar-nav__link .icon {
+  opacity: 0.78;
+  transition: opacity var(--motion-duration-fast) var(--motion-easing-standard);
 }
 
 .sidebar-nav__link:hover {
   background: var(--color-sidebar-hover-bg);
   color: var(--color-sidebar-text);
-  border-inline-start-color: var(--color-primary);
+}
+
+.sidebar-nav__link:hover .icon,
+.sidebar-nav__link[aria-current='page'] .icon {
+  opacity: 1;
 }
 
 /* The attention count sits beside the Overview link, not inside it, so the
    link's accessible name and text stay exactly "Overview". */
 .sidebar-nav__attention { position: relative; }
-.sidebar-nav__badge { position: absolute; inset-inline-end: var(--spacing-sm); inset-block-start: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; min-width: 18px; min-height: 18px; padding-inline: var(--spacing-xs); border-radius: var(--radius-pill); background: var(--color-primary); color: var(--color-on-primary); font-size: 0.6875rem; font-weight: 700; }
+.sidebar-nav__badge { position: absolute; inset-inline-end: var(--spacing-sm); inset-block-start: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; min-width: 18px; min-height: 18px; padding-inline: var(--spacing-xs); border-radius: var(--radius-pill); background: var(--color-primary); color: var(--color-on-primary); font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 600; }
 
 .sidebar-nav__link[aria-current='page'] {
   background: var(--color-sidebar-active-bg);
   color: var(--color-sidebar-text);
   font-weight: 600;
-  border-inline-start: 3px solid var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-sidebar-active-ring);
 }
 
 .sidebar-nav__link[data-state='Soon'] {
@@ -6152,4 +6162,321 @@ a.doc-number:focus-visible {
 .portal-header h1 {
   margin: 0;
   font-size: 1.5rem;
+}
+
+/* ---------------------------------------------------------------------------
+ * Unified UberDesigner Craft Layer
+ * Combines: Graphite Tools (Routa sidebar, Unslop KPI cards), Quiet Paper
+ * (elevated crisp surfaces, tabular figures, accent dots), and Soft Light
+ * Components (AI Glow conic border sheen, Feedback Patterns focus & tactile).
+ * Strictly zero raw colour literals — 100% driven by tokens.css.
+ * ------------------------------------------------------------------------- */
+
+@property --ai-glow-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes ai-glow-spin {
+  to {
+    --ai-glow-angle: 360deg;
+  }
+}
+
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(3px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(1px); }
+}
+
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Browser surfaces: themed selection, caret & refined scrollbars */
+::selection {
+  background: var(--color-selection-bg);
+  color: var(--color-foreground);
+}
+
+input,
+textarea {
+  caret-color: var(--color-primary);
+}
+
+.app-shell__topbar {
+  box-shadow: var(--shadow-sm);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.app-shell__sidebar {
+  border-inline-end: 1px solid var(--color-sidebar-border);
+}
+
+.sidebar-nav__group-label {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  color: var(--color-sidebar-text-muted);
+}
+
+/* Signature AI Helper trigger with subtle rotating conic border light */
+.top-bar__ai {
+  position: relative;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(var(--ai-surface-bg), var(--ai-surface-bg)) padding-box,
+    var(--ai-glow-gradient) border-box;
+  color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
+  animation: ai-glow-spin 6s linear infinite;
+  transition:
+    transform var(--motion-duration-fast) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-standard),
+    background var(--motion-duration-fast) var(--motion-easing-standard),
+    color var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.top-bar__ai:hover {
+  background:
+    linear-gradient(var(--color-primary), var(--color-primary)) padding-box,
+    var(--ai-glow-gradient) border-box;
+  color: var(--color-on-primary);
+  box-shadow: var(--ai-glow-shadow);
+  transform: translateY(-1px);
+}
+
+.top-bar__ai:active {
+  transform: scale(0.975);
+}
+
+.top-bar__command,
+.top-bar__scan {
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-easing-standard),
+    background-color var(--motion-duration-fast) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.top-bar__command:hover,
+.top-bar__scan:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Quiet Paper elevated cards & Unslop calm KPI tiles */
+.card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.dashboard-kpi,
+.invoice-metric-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform var(--motion-duration-fast) var(--motion-easing-standard),
+    border-color var(--motion-duration-fast) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.dashboard-kpi:hover,
+.invoice-metric-card--interactive:hover {
+  transform: translateY(-1px);
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-md);
+}
+
+.dashboard-kpi__label,
+.invoice-metric-card__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+/* Quiet Paper signature micro accent dot before KPI labels */
+.dashboard-kpi__label::before,
+.invoice-metric-card__label::before {
+  content: '';
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  flex: none;
+  opacity: 0.72;
+}
+
+.dashboard-kpi__value,
+.invoice-metric-card__value {
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile buttons (Soft Light + Feedback Patterns) */
+.button {
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-easing-standard),
+    border-color var(--motion-duration-fast) var(--motion-easing-standard),
+    color var(--motion-duration-fast) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-standard),
+    transform var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.button--primary {
+  box-shadow: var(--shadow-sm);
+}
+
+.button--primary:hover:not([disabled]):not([aria-disabled='true']) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.button--secondary:hover:not([disabled]):not([aria-disabled='true']) {
+  background: var(--color-card-subtle);
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.button:active:not([disabled]):not([aria-disabled='true']) {
+  transform: scale(0.98);
+}
+
+.button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-ring-soft);
+}
+
+/* Feedback Patterns: smooth field focus rings & error shake */
+.field__input,
+.field__select,
+.field__textarea,
+.crm-stage-select {
+  border-radius: var(--radius-sm);
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-easing-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-standard),
+    background-color var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.field__input:focus,
+.field__select:focus,
+.field__textarea:focus,
+.crm-stage-select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-ring-soft);
+}
+
+.field__input[aria-invalid='true'],
+.field__select[aria-invalid='true'],
+.field__textarea[aria-invalid='true'] {
+  border-color: var(--color-destructive);
+  box-shadow: 0 0 0 3px var(--color-destructive-ring);
+  animation: field-shake 320ms var(--motion-easing-standard);
+}
+
+/* Data tables: crisp Quiet Paper editorial clarity */
+.table-scroll,
+.table-container {
+  border-radius: var(--radius-md);
+}
+
+.data-table th {
+  background: var(--color-card-subtle);
+  color: var(--color-muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.data-table th button {
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+
+.dashboard-kpi__change {
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.data-table tbody tr {
+  transition: background-color var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.data-table tbody tr:hover {
+  background: var(--color-card-subtle);
+}
+
+/* Elevated modals, menus & toasts */
+.dialog {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+  animation: dialog-enter var(--motion-duration-standard) var(--motion-easing-standard);
+}
+
+.menu__list--portal {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.toast {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Page header hierarchy */
+.page-header__title {
+  letter-spacing: -0.02em;
+}
+
+/* Tab strip refined hover & active clarity */
+.tab-strip__tab {
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  transition:
+    color var(--motion-duration-fast) var(--motion-easing-standard),
+    background-color var(--motion-duration-fast) var(--motion-easing-standard),
+    border-color var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.tab-strip__tab:hover {
+  background: var(--color-card-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-bar__ai,
+  .dialog,
+  .field__input[aria-invalid='true'],
+  .field__select[aria-invalid='true'],
+  .field__textarea[aria-invalid='true'] {
+    animation: none;
+  }
 }

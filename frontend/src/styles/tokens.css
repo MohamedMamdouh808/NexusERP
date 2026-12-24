@@ -23,24 +23,34 @@
  */
 
 :root {
-  /* Colour palette (MASTER.md "Color Palette") - Nexus Slate direction */
+  /* Colour palette (MASTER.md "Color Palette") - Nexus Slate × Quiet Paper × Graphite */
   --color-primary: #4458e5;
+  --color-primary-hover: #3648d1;
   --color-on-primary: #ffffff;
-  --color-secondary: #e0e7ff;
+  --color-secondary: #e8ecff;
   --color-on-secondary: #1f2937;
   --color-accent: #4458e5;
   --color-on-accent: #ffffff;
-  --color-background: #f5f7fb;
-  --color-foreground: #1f2937;
+  --color-background: #f4f4f1;
+  --color-foreground: #181a20;
   --color-card: #ffffff;
-  --color-card-foreground: #1f2937;
-  --color-muted: #f1f4f9;
-  --color-muted-foreground: #475569;
-  --color-border: #e2e8f0;
+  --color-card-subtle: #fafaf8;
+  --color-card-foreground: #181a20;
+  --color-muted: #eeefe9;
+  --color-muted-foreground: #525866;
+  --color-border: #e3e4df;
+  --color-border-strong: #cfd2cb;
   --color-destructive: #dc2626;
   --color-on-destructive: #ffffff;
   --color-ring: #4458e5;
-  --color-overlay: rgba(0, 0, 0, 0.5);
+  --color-ring-soft: rgba(68, 88, 229, 0.16);
+  --color-destructive-ring: rgba(220, 38, 38, 0.16);
+  --color-selection-bg: rgba(68, 88, 229, 0.16);
+  --color-overlay: rgba(15, 18, 26, 0.52);
+  /* Signature AI Helper border sheen (UberDesigner ai-glow-button harmonized to Nexus Slate) */
+  --ai-surface-bg: #f6f7ff;
+  --ai-glow-gradient: conic-gradient(from var(--ai-glow-angle), #4458e5, #818cf8, #38bdf8, #a78bfa, #4458e5);
+  --ai-glow-shadow: 0 4px 16px rgba(68, 88, 229, 0.22);
   /* Scannable QR & barcode quiet-zone ink/surface (always high-contrast even in dark mode) */
   --color-code-surface: #ffffff;
   --color-code-ink: #000000;
@@ -90,11 +100,11 @@
   --spacing-2xl: 48px;
   --spacing-3xl: 64px;
 
-  /* Shadow depths (MASTER.md "Shadow Depths") */
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 1px 3px rgba(15, 23, 42, 0.06);
-  --shadow-lg: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --shadow-xl: 0 12px 28px rgba(15, 23, 42, 0.12);
+  /* Shadow depths (MASTER.md "Shadow Depths") - Quiet Paper multi-layer elevation */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.02);
+  --shadow-md: 0 3px 8px -1px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 10px 24px -4px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --shadow-xl: 0 20px 44px -8px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06);
 
   /* Radii (MASTER.md "Radii") - --radius-* is a Tailwind 4 theme namespace, so
      `rounded-*` utilities resolve to these without renaming. */
@@ -112,13 +122,13 @@
   --sidebar-list-gap: 4px;
   --sidebar-scrollbar-width: 5px;
 
-  /* Sidebar colours - a dark slate panel over the light canvas (MASTER.md
-     "Sidebar Color Tokens"), so navigation reads as chrome and the content
-     carries the working light. */
-  --color-sidebar-bg: #101828;
-  --color-sidebar-text: #f1f4f9;
-  --color-sidebar-text-muted: rgba(225, 232, 244, 0.62);
-  --color-sidebar-active-bg: rgba(103, 121, 239, 0.24);
+  /* Sidebar colours - refined Graphite panel (Routa direction) */
+  --color-sidebar-bg: #13161d;
+  --color-sidebar-border: rgba(255, 255, 255, 0.08);
+  --color-sidebar-text: #f3f5f8;
+  --color-sidebar-text-muted: rgba(226, 232, 240, 0.56);
+  --color-sidebar-active-bg: rgba(99, 118, 245, 0.22);
+  --color-sidebar-active-ring: rgba(129, 140, 248, 0.44);
   --color-sidebar-hover-bg: rgba(255, 255, 255, 0.06);
   --color-sidebar-soon-bg: rgba(225, 232, 244, 0.1);
   --color-sidebar-soon-text: rgba(225, 232, 244, 0.62);
@@ -129,7 +139,7 @@
   --motion-duration-fast: 150ms;
   --motion-duration-standard: 200ms;
   --motion-duration-skeleton: 1.2s;
-  --motion-easing-standard: ease;
+  --motion-easing-standard: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-easing-skeleton: ease-in-out;
 }
 
@@ -140,23 +150,32 @@
  */
 [data-theme='dark'] {
   --color-primary: #a5b4fc;
-  --color-on-primary: #1e1b4b;
-  --color-secondary: #26324d;
+  --color-primary-hover: #818cf8;
+  --color-on-primary: #14162c;
+  --color-secondary: #222a40;
   --color-on-secondary: #e2e8f0;
   --color-accent: #a5b4fc;
-  --color-on-accent: #1e1b4b;
-  --color-background: #0b1220;
-  --color-foreground: #e5e7eb;
-  --color-card: #111827;
-  --color-card-foreground: #e5e7eb;
-  --color-muted: #1f2937;
-  --color-muted-foreground: #a8b5ca;
-  --color-border: #263247;
+  --color-on-accent: #14162c;
+  --color-background: #0b0e14;
+  --color-foreground: #ebeef5;
+  --color-card: #121620;
+  --color-card-subtle: #171c28;
+  --color-card-foreground: #ebeef5;
+  --color-muted: #1b2130;
+  --color-muted-foreground: #9ba7bc;
+  --color-border: #232b3e;
+  --color-border-strong: #323d56;
   --color-destructive: #f87171;
   --color-on-destructive: #450a0a;
   --color-ring: #a5b4fc;
-  --color-overlay: rgba(0, 0, 0, 0.7);
-  --color-input-border: #94a3b8;
+  --color-ring-soft: rgba(165, 180, 252, 0.24);
+  --color-destructive-ring: rgba(248, 113, 113, 0.24);
+  --color-selection-bg: rgba(165, 180, 252, 0.26);
+  --color-overlay: rgba(0, 0, 0, 0.72);
+  --color-input-border: #64748b;
+  --ai-surface-bg: #151a2e;
+  --ai-glow-gradient: conic-gradient(from var(--ai-glow-angle), #818cf8, #38bdf8, #c084fc, #a5b4fc, #818cf8);
+  --ai-glow-shadow: 0 4px 20px rgba(129, 140, 248, 0.28);
 
   --color-success: #86efac;
   --color-on-success: #052e16;
@@ -182,17 +201,19 @@
   --color-chart-status-shipped: var(--color-success);
   --color-chart-status-cancelled: var(--color-destructive);
 
-  --color-sidebar-bg: #07101f;
-  --color-sidebar-text: #e5e7eb;
-  --color-sidebar-text-muted: rgba(226, 232, 240, 0.62);
-  --color-sidebar-active-bg: rgba(165, 180, 252, 0.2);
-  --color-sidebar-hover-bg: rgba(255, 255, 255, 0.08);
+  --color-sidebar-bg: #080a0f;
+  --color-sidebar-border: rgba(255, 255, 255, 0.08);
+  --color-sidebar-text: #e8ecf3;
+  --color-sidebar-text-muted: rgba(226, 232, 240, 0.56);
+  --color-sidebar-active-bg: rgba(165, 180, 252, 0.16);
+  --color-sidebar-active-ring: rgba(165, 180, 252, 0.36);
+  --color-sidebar-hover-bg: rgba(255, 255, 255, 0.06);
   --color-sidebar-soon-bg: rgba(226, 232, 240, 0.1);
   --color-sidebar-soon-text: rgba(226, 232, 240, 0.62);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --shadow-xl: 0 12px 28px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --shadow-md: 0 4px 10px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.5), 0 4px 10px rgba(0, 0, 0, 0.35);
+  --shadow-xl: 0 22px 48px rgba(0, 0, 0, 0.62), 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 /*

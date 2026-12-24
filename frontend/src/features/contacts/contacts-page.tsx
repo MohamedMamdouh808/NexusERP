@@ -190,22 +190,6 @@ export function ContactsPage() {
           </div>
         </div>
       )}
-      <div className="invoice-status-chips" role="group" aria-label={t('contacts.list.filters.role')}>
-        {roleOptions.map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            className={role === opt.value ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
-            aria-pressed={role === opt.value}
-            onClick={() => {
-              setRole(opt.value);
-              setPage(1);
-            }}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
       {/* The filters get their own row: inside the header they compete with the
           title and the action, and the action is the one that must stay
           readable. */}

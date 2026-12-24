@@ -252,33 +252,6 @@ export function OrdersTab() {
           </div>
         </div>
       )}
-      <div className="invoice-status-chips" role="group" aria-label={t('purchasing.orders.filters.status')}>
-        <button
-          type="button"
-          className={status === '' ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
-          aria-pressed={status === ''}
-          onClick={() => {
-            setStatus('');
-            setPage(1);
-          }}
-        >
-          {t('invoicing.invoices.allFilterChip')}
-        </button>
-        {STATUSES.map((value) => (
-          <button
-            key={value}
-            type="button"
-            className={status === value ? 'invoice-chip invoice-chip--active' : 'invoice-chip'}
-            aria-pressed={status === value}
-            onClick={() => {
-              setStatus(value);
-              setPage(1);
-            }}
-          >
-            {t(`purchasing.status.${value}`)}
-          </button>
-        ))}
-      </div>
       <div className="invoice-toolbar">
         <Input
           id="order-search"
